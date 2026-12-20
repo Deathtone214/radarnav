@@ -142,7 +142,7 @@ button{cursor:pointer;border:0;background:none}
     <span id="rTime">--:--</span>
   </div>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20c</div>
+  <div id="ver">RadarNav · build 2026-12-20d</div>
 </div>
 <div id="toast"></div>
 
@@ -392,38 +392,84 @@ function choose(i) {
   $('q').value = h.title; closeResults(); $('q').blur(); $('preview').classList.remove('show');
   pickDest(L.latLng(h.lat, h.lng), h.name || h.title);
 }
-// Live suggestions from Photon
-async function photon(q) {
-  if (sugCtl) sugCtl.abort(); sugCtl = new AbortController();
-  const c = me || map.getCenter();
-  try {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=7&lang=en&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}`, { signal: sugCtl.signal });
-    if (!r.ok) return null;
-    const j = await r.json(), seen = new Set(), out = [];
-    for (const f of j.features || []) {
-      const p = f.properties || {}, [lng, lat] = f.geometry.coordinates;
-      const street = [p.housenumber, p.street].filter(Boolean).join(' ');
-      const title = p.name || street || p.city || p.county || p.state || 'Unnamed place';
-      const sub = [p.name && street ? street : '', p.city || p.district || p.county, p.state, p.postcode, p.countrycode === 'US' ? '' : p.country].filter((x, k, a) => x && x !== title && a.indexOf(x) === k).join(', ');
-      const key = (title + '|' + sub).toLowerCase(); if (seen.has(key)) continue; seen.add(key);
-      const icon = p.housenumber ? '⌂' : (p.type === 'city' || p.type === 'district' || p.type === 'county' || p.type === 'state') ? '◎' : p.type === 'street' ? '═' : '⌖';
-      out.push({ title, sub, lat, lng, name: title, icon });
-      if (out.length >= 6) break;
-    }
-    return out;
-  } catch (e) { return e.name === 'AbortError' ? null : nominatimSuggest(q, c); } // Photon down or blocked: use Nominatim instead
+// ---------- Live suggestions ----------
+// US street abbreviations and directions are spelled out before searching, because map data
+// stores full names ("North Main Street", not "N Main St").
+const ABBR = { st: 'street', str: 'street', dr: 'drive', drv: 'drive', ave: 'avenue', av: 'avenue', rd: 'road', blvd: 'boulevard', ln: 'lane', ct: 'court', pl: 'place', pkwy: 'parkway', pky: 'parkway', hwy: 'highway', cir: 'circle', ter: 'terrace', terr: 'terrace', trl: 'trail', sq: 'square', expy: 'expressway', fwy: 'freeway', rte: 'route', mt: 'mount', ft: 'fort', hts: 'heights', xing: 'crossing', cv: 'cove', crk: 'creek', pt: 'point', ctr: 'center', plz: 'plaza', aly: 'alley', byp: 'bypass', rdg: 'ridge', tpke: 'turnpike', vly: 'valley', vw: 'view', ext: 'extension', lp: 'loop', grv: 'grove', gdns: 'gardens', est: 'estates', hbr: 'harbor', mtn: 'mountain', mdw: 'meadow', mdws: 'meadows', crst: 'crest', crse: 'course', trce: 'trace', cres: 'crescent', pass: 'pass', hl: 'hill', lk: 'lake', lks: 'lakes', spgs: 'springs', sta: 'station', jct: 'junction', blf: 'bluff', clb: 'club', cmn: 'common', cor: 'corner', crt: 'court', fld: 'field', flds: 'fields', frk: 'fork', gln: 'glen', grn: 'green', hvn: 'haven', is: 'island', knl: 'knoll', lndg: 'landing', mnr: 'manor', orch: 'orchard', pne: 'pine', pnes: 'pines', prt: 'port', rnch: 'ranch', shr: 'shore', smt: 'summit', vlg: 'village', vis: 'vista', wl: 'well', wls: 'wells' };
+const DIRS = { n: 'north', s: 'south', e: 'east', w: 'west', ne: 'northeast', nw: 'northwest', se: 'southeast', sw: 'southwest' };
+const STATES_2 = new Set(['ct', 'mt', 'pa', 'de', 'in', 'me', 'ma', 'ky', 'la', 'co', 'mo', 'or', 'ok', 'il']);
+function expandAbbr(q) {
+  const segs = q.replace(/\s*(#|\b(apt|apartment|unit|ste|suite)\b\.?)\s*[\w-]+/gi, '').split(',');
+  return segs.map((seg, si) => {
+    const t = seg.trim().split(/\s+/).filter(Boolean);
+    return t.map((w, i) => {
+      const k = w.toLowerCase().replace(/\.$/, ''), last = i === t.length - 1, prev = t[i - 1] || '';
+      if (si > 0 && last && t.length <= 2 && STATES_2.has(k)) return w; // "…, Hartford, CT": a state, not "Court"
+      if (last && i >= 3 && STATES_2.has(k) && ABBR[t[i - 2].toLowerCase().replace(/\.$/, '')]) return w; // "1 Main St Hartford CT"
+      if (k === 'st' && (i === 0 || /^\d/.test(prev))) return 'saint'; // "St Charles", "12 St Louis Ave"
+      if (k === 'dr' && !last && (i === 0 || /^\d/.test(prev) || DIRS[prev.toLowerCase().replace(/\.$/, '')])) return 'doctor'; // "E Dr Martin Luther King Dr"
+      if (DIRS[k] && (t.length > 1)) return DIRS[k];
+      return ABBR[k] || w;
+    }).join(' ');
+  }).join(', ');
 }
-// Backup suggestions from OpenStreetMap Nominatim (used only if Photon can't be reached)
-async function nominatimSuggest(q, c) {
-  sugCtl = new AbortController();
-  const vb = [c.lng - 1, c.lat + 1, c.lng + 1, c.lat - 1].join(',');
+let nomiLast = 0;
+const wait = (ms, sig) => new Promise(r => { const t = setTimeout(r, ms); sig.addEventListener('abort', () => { clearTimeout(t); r(); }); });
+const fmtPhoton = f => {
+  const p = f.properties || {}, [lng, lat] = f.geometry.coordinates;
+  const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+  const title = p.housenumber ? street : (p.name || street || p.city || p.county || p.state || 'Unnamed place');
+  const sub = [p.housenumber || !p.name || !street ? '' : street, p.city || p.district || p.county, [p.state, p.postcode].filter(Boolean).join(' '), p.countrycode === 'US' ? '' : p.country].filter((x, k, a) => x && x !== title && a.indexOf(x) === k).join(', ');
+  const type = p.housenumber ? 'house' : (p.type === 'street' || p.osm_key === 'highway') ? 'street' : ['city', 'district', 'county', 'state', 'locality'].includes(p.type) ? 'area' : 'place';
+  return { title, sub, lat, lng, name: title, house: p.housenumber || '', street: p.type === 'street' ? p.name : p.street || '', city: p.city || p.district || p.county || '', state: p.state || '', zip: p.postcode || '', type };
+};
+// Photon (komoot): built for type-ahead. Returns a list, null if cancelled, 'ERR' if unreachable.
+async function photonQ(q, c, sig, layer) {
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&viewbox=${vb}&q=${encodeURIComponent(q)}`, { signal: sugCtl.signal });
-    if (!r.ok) return null;
-    return (await r.json()).map(p => { const a = p.address || {}, street = [a.house_number, a.road].filter(Boolean).join(' ');
-      const title = p.name || street || p.display_name.split(',')[0];
-      return { title, sub: p.display_name.split(', ').filter(x => x !== title).slice(0, 4).join(', '), lat: +p.lat, lng: +p.lon, name: title, icon: a.house_number ? '\u2302' : '\u2316' }; });
-  } catch (e) { return null; }
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=en&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}${layer ? '&layer=' + layer : ''}`, { signal: sig });
+    if (!r.ok) return 'ERR';
+    return ((await r.json()).features || []).map(fmtPhoton);
+  } catch (e) { return sig.aborted ? null : 'ERR'; }
+}
+// Nominatim: knows US house numbers (TIGER data), so it's asked only once a house number is typed,
+// at most once a second as its rules require.
+async function nominatimQ(q, c, sig) {
+  const gap = 1100 - (Date.now() - nomiLast); if (gap > 0) await wait(gap, sig); if (sig.aborted) return null;
+  nomiLast = Date.now();
+  const vb = [c.lng - 1.5, c.lat + 1.5, c.lng + 1.5, c.lat - 1.5].join(',');
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&countrycodes=us&viewbox=${vb}&q=${encodeURIComponent(q)}`, { signal: sig });
+    if (!r.ok) return 'ERR';
+    return (await r.json()).map(p => {
+      const a = p.address || {}, street = [a.house_number, a.road].filter(Boolean).join(' '), city = a.city || a.town || a.village || a.hamlet || a.suburb || a.county || '';
+      const title = a.house_number ? street : (p.name || street || p.display_name.split(',')[0]);
+      return { title, sub: [a.house_number ? '' : a.road, city, [a.state, a.postcode].filter(Boolean).join(' ')].filter(x => x && x !== title).join(', '), lat: +p.lat, lng: +p.lon, name: title, house: a.house_number || '', street: a.road || '', city, type: a.house_number ? 'house' : 'place' };
+    });
+  } catch (e) { return sig.aborted ? null : 'ERR'; }
+}
+const ICONS = { house: '\u2302', street: '\u2550', area: '\u25ce', place: '\u2316' };
+// Returns suggestions, null if cancelled, or 'ERR' if no service could be reached
+async function liveSuggest(q) {
+  if (sugCtl) sugCtl.abort(); sugCtl = new AbortController(); const sig = sugCtl.signal;
+  const c = me || map.getCenter(), nq = expandAbbr(q), m = nq.match(/^\s*(\d+[a-z]?)\s+(.{2,})$/i);
+  const jobs = [photonQ(nq, c, sig)];
+  if (m) jobs.push(photonQ(m[2], c, sig, 'street'), nominatimQ(nq, c, sig));
+  const res = await Promise.all(jobs); if (sig.aborted) return null;
+  if (res.every(r => r === 'ERR')) return 'ERR';
+  const [all, streets, nomi] = res.map(r => Array.isArray(r) ? r : []);
+  const out = [], seen = new Set();
+  const add = h => { const k = (h.title + '|' + h.sub).toLowerCase(); if (seen.has(k) || out.length >= 6) return; seen.add(k); out.push({ ...h, icon: ICONS[h.type] || ICONS.place }); };
+  if (m) {
+    const num = m[1].toLowerCase();
+    const exact = [...nomi, ...all].filter(h => h.house.toLowerCase() === num); exact.forEach(add); // exact house number
+    const have = new Set(exact.map(h => (h.street + '|' + h.city).toLowerCase()));
+    // House number not in the map data: offer the typed number on matching streets, pinned on the street
+    [...streets, ...all.filter(h => h.type === 'street')].forEach(h => { const st = h.street || h.title; if (!st || have.has((st + '|' + h.city).toLowerCase())) return;
+      add({ ...h, title: m[1] + ' ' + st, sub: [h.city, [h.state, h.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') + ' \u00b7 pin on street', name: m[1] + ' ' + st, type: 'house' }); });
+    nomi.forEach(add);
+  }
+  all.forEach(add);
+  return out;
 }
 // Preview suggestions: towns/ZIPs named in full, then towns/ZIPs that start with what you're typing
 async function offlineSuggest(q) {
@@ -444,14 +490,15 @@ async function offlineSuggest(q) {
 }
 async function suggest(q) {
   const seq = ++sugSeq;
-  let list = map._noNet ? null : await photon(q);
+  let list = map._noNet ? 'ERR' : await liveSuggest(q);
   if (seq !== sugSeq || $('q').value.trim() !== q) return;
-  if (map._preview && !(list && list.length)) { // no internet (Claude viewer): built-in Illinois towns and ZIPs
-    if (list == null && sugCtl && !sugCtl.signal.aborted) map._noNet = true;
+  if (map._preview && !(Array.isArray(list) && list.length)) { // no internet (Claude viewer): built-in Illinois towns and ZIPs
+    if (list === 'ERR') map._noNet = true;
     list = await offlineSuggest(q); if (seq !== sugSeq || $('q').value.trim() !== q) return;
     return renderResults(list, list.length ? '' : PREVIEW_MISS(q));
   }
   if (list == null) return;
+  if (list === 'ERR') return renderResults([], `Can't reach the address service right now. Check your connection, or press Enter to search.`);
   if (map._preview) renderResults(list, list.length ? '' : PREVIEW_MISS(q));
   else renderResults(list, list.length ? '' : `No suggestions for “${q}” yet. Keep typing, or press Enter to search.`);
 }
@@ -485,7 +532,7 @@ $('search').onsubmit = async e => {
   const c = me || map.getCenter();
   const vb = [c.lng - 1, c.lat + 1, c.lng + 1, c.lat - 1].join(',');
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&viewbox=${vb}&q=${encodeURIComponent(q)}`);
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&viewbox=${vb}&q=${encodeURIComponent(expandAbbr(q))}`);
     const j = await r.json(); if (seq !== sugSeq) return;
     renderResults(j.map(p => ({ title: p.name || p.display_name.split(',')[0], sub: p.display_name, lat: +p.lat, lng: +p.lon, name: p.name || q })), 'No results');
   } catch (err) {
