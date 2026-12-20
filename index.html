@@ -109,6 +109,27 @@ button{cursor:pointer;border:0;background:none}
 .dest{width:22px;height:22px;border-radius:50% 50% 50% 0;background:var(--bad);border:3px solid #fff;transform:rotate(-45deg)}
 .leaflet-control-attribution{font-size:10px;background:rgba(0,0,0,.5)!important;color:#ccc}
 .leaflet-control-attribution a{color:#9fd}
+#alert[role=button]{cursor:pointer}
+#side #bRadio{position:relative}
+#bRadio.has::after{content:'';position:absolute;top:6px;right:6px;width:10px;height:10px;border-radius:50%;background:var(--bad);border:2px solid var(--card)}
+#radio{position:absolute;z-index:1050;left:10px;right:10px;bottom:calc(var(--sb) + 10px);max-height:68vh;overflow:auto;padding:14px;display:none;gap:10px;max-width:520px;margin:0 auto}
+#radio.show{display:grid}
+#radio .hd{display:flex;align-items:center;gap:8px}
+#radio .hd b{font-size:18px}
+#radio .hd small{color:var(--mut);flex:1}
+#radio .x{width:44px;height:44px;border-radius:12px;background:var(--line);font-size:18px;font-weight:700;display:grid;place-items:center}
+#radio .tg{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600}
+#radio .tg input{width:22px;height:22px;accent-color:var(--acc)}
+#radio .row{display:flex;gap:8px}
+#radio .row button{height:46px;padding:0 16px;border-radius:12px;background:var(--line);font-weight:700}
+#radio .row .go{background:var(--ok)}
+#rdList{display:grid;gap:6px}
+#rdList button{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:12px;background:var(--line);border-left:4px solid var(--warn)}
+#rdList button.sev-Extreme,#rdList button.sev-Severe{border-left-color:var(--bad)}
+#rdList button.playing{outline:2px solid var(--acc)}
+#rdList b{display:block}
+#rdList small,#radio .note{color:var(--mut);font-size:12px;display:block}
+#radio a{color:var(--acc)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -133,6 +154,7 @@ button{cursor:pointer;border:0;background:none}
   <button class="ib" id="bTraffic" aria-label="Toggle traffic" title="Traffic" hidden>🚦</button>
   <button class="ib" id="bLoc" aria-label="Center on my location" title="My location">➤</button>
   <button class="ib" id="bVoice" aria-label="Toggle voice guidance" title="Voice">🔈</button>
+  <button class="ib" id="bRadio" aria-label="Alerts radio, listen only" title="Alerts radio (listen only)" aria-expanded="false" aria-controls="radio">📻</button>
   <button class="ib" id="bTheme" aria-label="Day or night mode" title="Day / night mode">
     <svg class="ic ic-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
     <svg class="ic ic-day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
@@ -153,9 +175,19 @@ button{cursor:pointer;border:0;background:none}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20g</div>
+  <div id="ver">RadarNav · build 2026-12-20h</div>
 </div>
 <div id="toast"></div>
+
+<div id="radio" class="card" role="dialog" aria-labelledby="rdTitle">
+  <div class="hd"><b id="rdTitle">📻 Alerts radio</b><small>Listen only</small><button class="x" id="rdX" type="button" aria-label="Close alerts radio">✕</button></div>
+  <label class="tg"><input type="checkbox" id="rdAuto"> Read new alerts aloud automatically</label>
+  <div class="row"><button type="button" id="rdPlay" class="go">▶ Play all</button><button type="button" id="rdStop">■ Stop</button></div>
+  <div id="rdList" aria-live="polite"></div>
+  <span class="note" id="rdSrc"></span>
+  <span class="note">Live NOAA Weather Radio audio: <a href="https://wxradio.us/" target="_blank" rel="noopener">find a stream</a> · <a href="https://www.weather.gov/nwr/" target="_blank" rel="noopener">NOAA Weather Radio info</a> (opens in your browser).</span>
+  <span class="note">Zello driver channels: listen in the free Zello app. RadarNav can't play Zello yet.</span>
+</div>
 
 <div id="keyDlg" role="dialog" aria-modal="true" aria-labelledby="kTitle">
   <form id="keyForm" class="card">
@@ -210,6 +242,7 @@ async function startPreview() {
   pv.cities = CITIES.map(([n, la, lo]) => L.circleMarker([la, lo], { radius: 4, color: '#fff', weight: 1, fillColor: '#21c3ff', fillOpacity: 1, interactive: false }).bindTooltip(n, { permanent: true, direction: 'right', className: 'city' }).addTo(map));
   applyTheme();
   loadRadar();
+  loadAlerts();
 }
 const pv = {};
 // Smooth value noise for the sample radar
@@ -373,18 +406,92 @@ function startWatch() {
 $('bLoc').onclick = () => { if (!me) return startWatch(); follow = !follow; $('bLoc').classList.toggle('on', follow); if (follow) map.setView(me, Math.max(map.getZoom(), 15)); };
 map.on('dragstart', () => { if (follow && !navActive) { follow = false; $('bLoc').classList.remove('on'); } });
 
-// ---------- Weather alerts (US, National Weather Service) ----------
-async function loadAlerts() {
-  if (!me || !inUS(me.lat, me.lng)) return;
-  try {
-    const r = await fetch(`https://api.weather.gov/alerts/active?point=${me.lat.toFixed(4)},${me.lng.toFixed(4)}`, { headers: { Accept: 'application/geo+json' } });
-    const j = await r.json(); const a = j.features || [];
-    const box = $('alert');
-    if (!a.length) { box.classList.remove('show'); return; }
-    box.innerHTML = a.slice(0, 2).map(f => `<b>⚠ ${esc(f.properties.event)}</b><span>${esc(f.properties.headline || '')}</span>`).join('<br>');
-    box.classList.add('show');
-  } catch (e) {}
+// ---------- Weather alerts + listen-only Alerts radio (US, National Weather Service) ----------
+// Checks api.weather.gov (free, no key) at your location and at points along the route,
+// shows them in the banner and the 📻 panel, and can read new ones aloud (browser speech).
+let alertList = [];
+const SEV = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3 };
+const heard = new Set(store.get('heardAlerts').split('|').filter(Boolean));
+let rdAuto = store.get('radioAuto') === '1';
+$('rdAuto').checked = rdAuto;
+const SAMPLE_ALERTS = [
+  { id: 'sample-1', where: 'here', p: { event: 'Winter Weather Advisory', severity: 'Moderate', headline: 'SAMPLE: Winter Weather Advisory until 6 PM for Cook County', areaDesc: 'Cook, IL', description: 'Snow expected. Total accumulations of 2 to 4 inches. Plan on slippery road conditions.', instruction: 'Slow down and use caution while traveling.', expires: null } },
+  { id: 'sample-2', where: 'route', p: { event: 'Dense Fog Advisory', severity: 'Minor', headline: 'SAMPLE: Dense Fog Advisory along your route', areaDesc: 'DuPage, IL', description: 'Visibility one quarter mile or less in dense fog.', instruction: 'If driving, slow down, use your headlights, and leave plenty of distance ahead of you.', expires: null } }
+];
+function routePoints() { // up to 8 points about 25 km apart along the planned route
+  if (!routeData || map._preview) return [];
+  const c = routeData.geometry.coordinates, out = []; let acc = 0, last = null;
+  for (const [lng, lat] of c) { const ll = L.latLng(lat, lng); if (last) acc += last.distanceTo(ll); last = ll; if (acc >= 25000) { out.push(ll); acc = 0; } }
+  const step = Math.ceil(out.length / 8) || 1;
+  return out.filter((_, i) => i % step === 0).slice(0, 8).concat([L.latLng(c[c.length - 1][1], c[c.length - 1][0])]);
 }
+async function nwsAt(ll) {
+  const r = await fetch(`https://api.weather.gov/alerts/active?status=actual&point=${ll.lat.toFixed(4)},${ll.lng.toFixed(4)}`, { headers: { Accept: 'application/geo+json' } });
+  if (!r.ok) throw r.status; return (await r.json()).features || [];
+}
+async function loadAlerts() {
+  if (!me) return;
+  let list = [];
+  if (map._preview) list = SAMPLE_ALERTS;
+  else {
+    if (!inUS(me.lat, me.lng)) return;
+    const seen = new Set();
+    const add = (fs, where) => fs.forEach(f => { const id = f.properties.id || f.id; if (seen.has(id)) return; seen.add(id); list.push({ id, where, p: f.properties }); });
+    try { add(await nwsAt(me), 'here'); } catch (e) { $('rdSrc').textContent = 'Could not reach the National Weather Service. Will retry in 5 min.'; return; }
+    const pts = routePoints().filter(ll => inUS(ll.lat, ll.lng));
+    const res = await Promise.allSettled(pts.map(nwsAt));
+    res.forEach(r => r.status === 'fulfilled' && add(r.value, 'route'));
+  }
+  list.sort((a, b) => (a.where === b.where ? 0 : a.where === 'here' ? -1 : 1) || (SEV[a.p.severity] ?? 4) - (SEV[b.p.severity] ?? 4));
+  alertList = list;
+  renderAlerts();
+  if (rdAuto) { const fresh = list.filter(a => !heard.has(a.id)); if (fresh.length) playAlerts(fresh); }
+}
+function renderAlerts() {
+  const here = alertList.filter(a => a.where === 'here'), onRoute = alertList.filter(a => a.where === 'route');
+  const box = $('alert');
+  if (here.length) box.innerHTML = here.slice(0, 2).map(a => `<b>⚠ ${esc(a.p.event)}</b><span>${esc(a.p.headline || '')}</span>`).join('<br>') + (onRoute.length ? `<br><span>+ ${onRoute.length} along your route · tap to listen</span>` : '<br><span>Tap to listen</span>');
+  else if (onRoute.length) box.innerHTML = `<b>⚠ ${onRoute.length} weather alert${onRoute.length > 1 ? 's' : ''} along your route</b><span>${esc(onRoute.map(a => a.p.event).join(', '))} · tap to listen</span>`;
+  box.classList.toggle('show', alertList.length > 0);
+  box.setAttribute('role', 'button'); box.tabIndex = 0;
+  $('bRadio').classList.toggle('has', alertList.length > 0);
+  $('rdList').innerHTML = alertList.length ? alertList.map((a, i) => `<button type="button" data-a="${i}" class="sev-${esc(a.p.severity || '')}"><b>${esc(a.p.event)}</b>${esc(a.p.headline || '')}<small>${a.where === 'here' ? 'Where you are' : 'Along your route'} · ${esc(a.p.areaDesc || '')}${a.p.expires ? ' · until ' + new Date(a.p.expires).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''} · tap to hear</small></button>`).join('')
+    : '<span class="note">No active weather alerts where you are' + (routeData ? ' or along your route' : '') + '.</span>';
+  $('rdSrc').textContent = (map._preview ? 'Preview: these are SAMPLE alerts, not real weather. ' : '') + 'Official alerts from the National Weather Service, checked every 5 min' + (map._preview ? '.' : ' · last check ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.');
+  if ($('route').classList.contains('show') && alertList.length && !$('rSub').textContent.includes('⚠')) $('rSub').textContent += rainNote();
+}
+function alertSpeech(p) {
+  const clean = t => String(t || '').replace(/\*\s*/g, '').replace(/\.\.\./g, ', ').replace(/\s+/g, ' ').trim();
+  const cut = (t, n) => { t = clean(t); if (t.length <= n) return t; const i = t.lastIndexOf('. ', n); return t.slice(0, i > 80 ? i + 1 : n); };
+  return [p.event + '.', clean(p.headline).replace(/^SAMPLE: /, 'Sample. ') + '.', cut(p.description, 320), cut(p.instruction, 200)].filter(Boolean).join(' ');
+}
+function playAlerts(items) {
+  if (!('speechSynthesis' in window)) return toast('This browser cannot read alerts aloud');
+  speechSynthesis.cancel();
+  if (!items.length) { speechSynthesis.speak(new SpeechSynthesisUtterance('No active weather alerts.')); return; }
+  items.forEach(a => {
+    const u = new SpeechSynthesisUtterance(alertSpeech(a.p));
+    u.onstart = () => { const b = $('rdList').querySelector(`[data-a="${alertList.indexOf(a)}"]`); b && b.classList.add('playing'); };
+    u.onend = u.onerror = () => { $('rdList').querySelectorAll('.playing').forEach(b => b.classList.remove('playing')); };
+    speechSynthesis.speak(u); heard.add(a.id);
+  });
+  store.set('heardAlerts', [...heard].slice(-200).join('|'));
+}
+function openRadio(on) { $('radio').classList.toggle('show', on); $('bRadio').classList.toggle('on', on); $('bRadio').setAttribute('aria-expanded', on); if (on) { renderAlerts(); loadAlerts(); } }
+$('bRadio').onclick = () => openRadio(!$('radio').classList.contains('show'));
+$('rdX').onclick = () => openRadio(false);
+$('alert').onclick = () => openRadio(true);
+$('alert').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRadio(true); } };
+$('rdPlay').onclick = () => playAlerts(alertList);
+$('rdStop').onclick = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); };
+$('rdList').onclick = e => { const b = e.target.closest('[data-a]'); if (b) playAlerts([alertList[+b.dataset.a]]); };
+$('rdAuto').onchange = () => {
+  rdAuto = $('rdAuto').checked; store.set('radioAuto', rdAuto ? '1' : '');
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel(); // phones only allow speech after a tap, so say something now
+  speechSynthesis.speak(new SpeechSynthesisUtterance(rdAuto ? 'Alerts radio on. New weather alerts will be read aloud.' : 'Alerts radio off.'));
+  if (rdAuto) { const fresh = alertList.filter(a => !heard.has(a.id)); if (fresh.length) setTimeout(() => playAlerts(fresh), 2500); }
+};
 setInterval(loadAlerts, 300000);
 
 // ---------- Search with suggestions while typing ----------
@@ -617,6 +724,7 @@ async function getRoute() {
       $('rSub').innerHTML = (d ? `<span class="delay">+${d} min traffic</span> · ` : 'Light traffic · ') + 'to ' + esc(dest.name) + esc(rainNote());
     });
     if (!navActive) map.fitBounds(routeLine.getBounds(), { padding: [60, 60] });
+    if (!getRoute.lastAlert || Date.now() - getRoute.lastAlert > 60000) { getRoute.lastAlert = Date.now(); loadAlerts(); }
   } catch (e) { toast('Could not find a driving route'); }
 }
 // ---------- Offline place search (preview only) ----------
@@ -691,7 +799,7 @@ function startDemo() {
 }
 
 // Flags the route summary when an NWS alert is active at your location
-function rainNote() { return $('alert').classList.contains('show') ? ' · ⚠ weather alert active' : ''; }
+function rainNote() { return alertList.some(a => a.where === 'here') ? ' · ⚠ weather alert active' : alertList.length ? ' · ⚠ alert on route' : ''; }
 
 $('bGo').onclick = () => {
   if (navActive) return endNav();
