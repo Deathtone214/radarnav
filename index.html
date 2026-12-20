@@ -281,7 +281,7 @@ body.drive #side #bOut{margin-bottom:0}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20r</div>
+  <div id="ver">RadarNav · build 2026-12-20s</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -361,7 +361,7 @@ const DEMO_START = ['Chicago', 41.8786, -87.6251]; // simulated position in prev
 const CITIES = [['Chicago',41.88,-87.63],['Aurora',41.76,-88.32],['Joliet',41.53,-88.08],['Rockford',42.27,-89.09],['Peoria',40.69,-89.59],['Springfield',39.80,-89.64],['Champaign',40.12,-88.24],['St. Louis',38.63,-90.20],['Milwaukee',43.04,-87.91],['Indianapolis',39.77,-86.16],['Madison',43.07,-89.40]];
 async function startPreview() {
   map._preview = true; $('preview').classList.add('show');
-  if (mini) { mini.remove(); mini = miniR = null; }
+  if (mini) { mini.remove(); mini = null; miniLayers = []; miniFrames = null; }
   bases.forEach(b => map.removeLayer(b));
   map.createPane('basemap').style.zIndex = 150; // keep the outline map underneath the radar
   try {
@@ -1010,7 +1010,7 @@ const fmtTime = s => { const h = s / 3600 | 0, m = Math.round(s % 3600 / 60); re
 // ---------- Driver's view (tilted, heading-up) + overview inset ----------
 // The Leaflet map is made big and tilted with CSS 3D, rotated so your heading points up.
 // Map gestures are off in this view (they'd go the wrong way); use + and − to zoom.
-let drive = false, driveRot = 0, lastHP = null, mini = null, miniR = null, miniMe = null, miniLine = null, miniDest = null, miniT = 0;
+let drive = false, driveRot = 0, lastHP = null, mini = null, miniLayers = [], miniFrames = null, miniK = 0, miniHold = 0, miniTimer = null, miniMe = null, miniLine = null, miniDest = null, miniT = 0;
 let drivePref = store.get('driveView') !== '0'; // on by default for navigation
 const brg = (a, b) => { const r = Math.PI / 180, dl = (b.lng - a.lng) * r, y = Math.sin(dl) * Math.cos(b.lat * r), x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos(dl); return (Math.atan2(y, x) / r + 360) % 360; };
 function setHeading(h) {
@@ -1066,22 +1066,36 @@ function ensureMini() {
     }
     mini._ci = CITIES.map(([n, la, lo]) => L.circleMarker([la, lo], { radius: 2.5, weight: 1, color: '#fff', fillColor: '#21c3ff', fillOpacity: 1, interactive: false }).addTo(mini));
   } else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { pane: 'street', maxZoom: 19 }).addTo(mini);
-  miniTheme(); miniR = null; miniLine = miniDest = miniMe = null;
+  miniTheme(); miniLayers = []; miniFrames = null; miniLine = miniDest = miniMe = null;
 }
 function miniTheme() {
   if (!mini) return; const n = night;
   mini.getPane('street').style.filter = !map._preview && n ? 'invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)' : 'none';
   if (mini._st) { mini._st.setStyle(n ? { color: '#4f86a6', weight: 1, fillColor: '#123447', fillOpacity: 1 } : { color: '#8fb3c7', weight: 1, fillColor: '#f4f1ea', fillOpacity: 1 }); mini._co.setStyle(n ? { color: '#2b5870', weight: .5, fill: false } : { color: '#d3cfc4', weight: .5, fill: false }); }
 }
+// The overview map plays the radar loop on its own (live radar in the app, sample in the preview),
+// pausing a moment on "Now", while the big driver's view keeps the latest frame.
 function miniRadar() {
   if (!mini) return;
-  const key = source + '|' + idx + '|' + (frames[idx]?.url || '');
-  if (!radarOn || !frames[idx]) { if (miniR) { mini.removeLayer(miniR); miniR = null; } $('miniCap').textContent = 'Radar off'; return; }
-  if (miniR && miniR._key === key) return;
-  if (miniR) mini.removeLayer(miniR);
-  miniR = source === 'sample' ? simLayer(idx) : L.tileLayer(frames[idx].url, { ...frames[idx].opts, zIndex: 400 });
-  miniR._key = key; miniR.addTo(mini); miniR.setOpacity(0.75);
-  $('miniCap').textContent = 'Radar · ' + (frames[idx].label || 'Now') + (source === 'sample' ? ' (sample)' : '');
+  if (!radarOn || !frames.length) { miniLayers.forEach(l => mini.removeLayer(l)); miniLayers = []; miniFrames = null; $('miniCap').textContent = 'Radar off'; return; }
+  if (miniFrames !== frames) { // new radar data (it refreshes every 5 min): rebuild the loop
+    miniLayers.forEach(l => mini.removeLayer(l)); miniFrames = frames;
+    miniLayers = frames.map((f, k) => source === 'sample' ? simLayer(k) : L.tileLayer(f.url, { ...f.opts, zIndex: 400, opacity: 0 }));
+    miniLayers.forEach(l => { l.addTo(mini); l.setOpacity(0); });
+    miniK = frames.length - 1; miniHold = 4; miniShow();
+  }
+  if (!miniTimer) miniTimer = setInterval(miniStep, 550);
+}
+function miniShow() {
+  miniLayers.forEach((l, k) => l.setOpacity(k === miniK ? 0.75 : 0));
+  const f = frames[miniK]; if (!f) return;
+  $('miniCap').textContent = (source === 'sample' ? 'Sample · ' : 'Live radar · ') + (f.label || 'Now');
+}
+function miniStep() {
+  if (!mini || !drive || $('miniBox').hidden || !miniLayers.length) return;
+  if (miniHold > 0) return void miniHold--;
+  miniK = (miniK + 1) % miniLayers.length; if (miniK === miniLayers.length - 1) miniHold = 4; // rest on "Now" about 2 s
+  miniShow();
 }
 function miniSync(force) {
   if (!mini || !me || (!force && Date.now() - miniT < 500)) return; miniT = Date.now();
