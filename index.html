@@ -142,7 +142,7 @@ button{cursor:pointer;border:0;background:none}
     <span id="rTime">--:--</span>
   </div>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20d</div>
+  <div id="ver">RadarNav · build 2026-12-20e</div>
 </div>
 <div id="toast"></div>
 
@@ -424,12 +424,20 @@ const fmtPhoton = f => {
   return { title, sub, lat, lng, name: title, house: p.housenumber || '', street: p.type === 'street' ? p.name : p.street || '', city: p.city || p.district || p.county || '', state: p.state || '', zip: p.postcode || '', type };
 };
 // Photon (komoot): built for type-ahead. Returns a list, null if cancelled, 'ERR' if unreachable.
+let photonFails = 0, photonPauseUntil = 0;
 async function photonQ(q, c, sig, layer) {
+  if (Date.now() < photonPauseUntil) return 'ERR'; // Photon kept failing: skip it for a minute
+  const ctl = new AbortController(), stop = () => ctl.abort(), t = setTimeout(stop, 3000); // never wait more than 3 s
+  sig.addEventListener('abort', stop);
   try {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=en&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}${layer ? '&layer=' + layer : ''}`, { signal: sig });
-    if (!r.ok) return 'ERR';
-    return ((await r.json()).features || []).map(fmtPhoton);
-  } catch (e) { return sig.aborted ? null : 'ERR'; }
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=en&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}${layer ? '&layer=' + layer : ''}`, { signal: ctl.signal });
+    if (!r.ok) throw 0;
+    const out = ((await r.json()).features || []).map(fmtPhoton); photonFails = 0; return out;
+  } catch (e) {
+    if (sig.aborted) return null;
+    if (++photonFails >= 2) photonPauseUntil = Date.now() + 60000;
+    return 'ERR';
+  } finally { clearTimeout(t); sig.removeEventListener('abort', stop); }
 }
 // Nominatim: knows US house numbers (TIGER data), so it's asked only once a house number is typed,
 // at most once a second as its rules require.
@@ -440,7 +448,8 @@ async function nominatimQ(q, c, sig) {
   try {
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&countrycodes=us&viewbox=${vb}&q=${encodeURIComponent(q)}`, { signal: sig });
     if (!r.ok) return 'ERR';
-    return (await r.json()).map(p => {
+    const named = /,|\b\d{5}\b/.test(q);
+    return (await r.json()).filter(p => named || !me || me.distanceTo([+p.lat, +p.lon]) < 300000).map(p => {
       const a = p.address || {}, street = [a.house_number, a.road].filter(Boolean).join(' '), city = a.city || a.town || a.village || a.hamlet || a.suburb || a.county || '';
       const title = a.house_number ? street : (p.name || street || p.display_name.split(',')[0]);
       return { title, sub: [a.house_number ? '' : a.road, city, [a.state, a.postcode].filter(Boolean).join(' ')].filter(x => x && x !== title).join(', '), lat: +p.lat, lng: +p.lon, name: title, house: a.house_number || '', street: a.road || '', city, type: a.house_number ? 'house' : 'place' };
@@ -455,6 +464,7 @@ async function liveSuggest(q) {
   const jobs = [photonQ(nq, c, sig)];
   if (m) jobs.push(photonQ(m[2], c, sig, 'street'), nominatimQ(nq, c, sig));
   const res = await Promise.all(jobs); if (sig.aborted) return null;
+  if (!m && !(Array.isArray(res[0]) && res[0].length)) { res[1] = []; res[2] = await nominatimQ(nq, c, sig); if (sig.aborted) return null; } // Photon down or empty
   if (res.every(r => r === 'ERR')) return 'ERR';
   const [all, streets, nomi] = res.map(r => Array.isArray(r) ? r : []);
   const out = [], seen = new Set();
@@ -469,6 +479,7 @@ async function liveSuggest(q) {
     nomi.forEach(add);
   }
   all.forEach(add);
+  if (!m) nomi.forEach(add);
   return out;
 }
 // Preview suggestions: towns/ZIPs named in full, then towns/ZIPs that start with what you're typing
