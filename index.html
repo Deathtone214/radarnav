@@ -47,6 +47,11 @@ button{cursor:pointer;border:0;background:none}
 #results:empty{display:none}
 #results button{display:block;width:100%;text-align:left;padding:12px 14px;border-bottom:1px solid var(--line)}
 #results small{color:var(--mut);display:block}
+#results button.act,#results button[data-i]:hover{background:var(--line)}
+#results button span{font-weight:400}
+#results button span b{font-weight:700}
+#results .pin{float:left;width:22px;margin-right:6px;color:var(--mut);font-size:15px;line-height:1.4}
+#results .hint{font-size:12px;color:var(--mut);padding:8px 14px}
 #step{display:none;padding:12px 14px;gap:12px;align-items:center}
 #step.show{display:flex}
 #arrow{font-size:34px;width:48px;text-align:center;color:var(--acc)}
@@ -99,13 +104,13 @@ button{cursor:pointer;border:0;background:none}
 
 <div id="top">
   <form id="search" class="card" autocomplete="off">
-    <input id="q" type="search" placeholder="Search a place or address" enterkeyhint="search" aria-label="Search destination">
+    <input id="q" type="search" placeholder="Search a place or address" enterkeyhint="search" aria-label="Search destination" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false" autocomplete="off" autocorrect="off" spellcheck="false">
     <button class="ib" type="submit" aria-label="Search">⌕</button>
   </form>
-  <div id="results" class="card"></div>
+  <div id="results" class="card" role="listbox" aria-label="Suggested places"></div>
   <div id="step" class="card"><div id="arrow">↑</div><div id="stepTxt"><b>—</b><span></span></div></div>
   <div id="alert" class="card"></div>
-  <div id="preview"><b>Preview mode.</b> This viewer blocks live maps, radar, GPS and search, so you're seeing a built-in map, <b>sample</b> radar (not real weather) and a <b>demo drive</b> from Chicago. Type an Illinois address, town or ZIP (the pin goes to the town center) or long-press the map, then tap Start demo. <button id="pvX" style="float:right;color:#ffd27a;font-weight:600;min-height:28px">Hide</button></div>
+  <div id="preview"><b>Preview mode.</b> This viewer blocks live maps, radar, GPS and search, so you're seeing a built-in map, <b>sample</b> radar (not real weather) and a <b>demo drive</b> from Chicago. Start typing an Illinois town or ZIP and pick a suggestion (the pin goes to the town center) or long-press the map, then tap Start demo. <button id="pvX" style="float:right;color:#ffd27a;font-weight:600;min-height:28px">Hide</button></div>
 </div>
 
 <div id="side">
@@ -344,25 +349,130 @@ async function loadAlerts() {
 }
 setInterval(loadAlerts, 300000);
 
-// ---------- Search (OpenStreetMap Nominatim) ----------
+// ---------- Search with suggestions while typing ----------
+// Live app: Photon (komoot, OpenStreetMap data, made for type-ahead) suggests places as you type,
+// nearest to you first. Enter without picking runs a full OpenStreetMap Nominatim search.
+// Preview: suggestions come from the built-in Illinois towns and ZIP codes.
+let hits = [], active = -1, sugSeq = 0, sugTimer = null, sugCtl = null;
+const PREVIEW_MISS = q => `No Illinois town or ZIP code matches “${q}”. In this preview, type a town or ZIP (e.g. “Naperville” or “60540”), or long-press the map to drop a pin.`;
+function hl(title) { // bold the part of each suggestion that matches what was typed
+  const words = $('q').value.toLowerCase().split(/[^a-z0-9]+/i).filter(w => w.length > 0);
+  let out = '', i = 0; const t = String(title), lo = t.toLowerCase();
+  while (i < t.length) {
+    const atWord = i === 0 || /[^a-z0-9]/i.test(t[i - 1]);
+    const w = atWord && words.filter(w => lo.startsWith(w, i)).sort((a, b) => b.length - a.length)[0];
+    if (w) { out += '<b>' + esc(t.slice(i, i + w.length)) + '</b>'; i += w.length; } else { out += esc(t[i]); i++; }
+  }
+  return out;
+}
+function renderResults(list, emptyMsg, hint) {
+  hits = list; active = -1; $('q').removeAttribute('aria-activedescendant');
+  $('q').setAttribute('aria-expanded', list.length || emptyMsg ? 'true' : 'false');
+  $('results').innerHTML = list.length
+    ? list.map((h, i) => `<button type="button" role="option" id="opt${i}" data-i="${i}"><span class="pin" aria-hidden="true">${h.icon || '⌖'}</span><span>${hl(h.title)}</span><small>${esc(h.sub || '')}</small></button>`).join('') + (hint ? `<div class="hint">${esc(hint)}</div>` : '')
+    : emptyMsg ? `<button type="button" disabled>${esc(emptyMsg)}</button>` : '';
+  $('results').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => choose(+b.dataset.i));
+}
+function setActive(i) {
+  const btns = $('results').querySelectorAll('button[data-i]'); if (!btns.length) return;
+  active = (i + btns.length) % btns.length;
+  btns.forEach((b, k) => { b.classList.toggle('act', k === active); b.setAttribute('aria-selected', k === active); });
+  btns[active].scrollIntoView({ block: 'nearest' }); $('q').setAttribute('aria-activedescendant', 'opt' + active);
+}
+function closeResults() { clearTimeout(sugTimer); sugSeq++; if (sugCtl) sugCtl.abort(); renderResults([]); }
+function choose(i) {
+  const h = hits[i]; if (!h) return;
+  $('q').value = h.title; closeResults(); $('q').blur(); $('preview').classList.remove('show');
+  pickDest(L.latLng(h.lat, h.lng), h.name || h.title);
+}
+// Live suggestions from Photon
+async function photon(q) {
+  if (sugCtl) sugCtl.abort(); sugCtl = new AbortController();
+  const c = me || map.getCenter();
+  try {
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=7&lang=en&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}`, { signal: sugCtl.signal });
+    if (!r.ok) return null;
+    const j = await r.json(), seen = new Set(), out = [];
+    for (const f of j.features || []) {
+      const p = f.properties || {}, [lng, lat] = f.geometry.coordinates;
+      const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+      const title = p.name || street || p.city || p.county || p.state || 'Unnamed place';
+      const sub = [p.name && street ? street : '', p.city || p.district || p.county, p.state, p.postcode, p.countrycode === 'US' ? '' : p.country].filter((x, k, a) => x && x !== title && a.indexOf(x) === k).join(', ');
+      const key = (title + '|' + sub).toLowerCase(); if (seen.has(key)) continue; seen.add(key);
+      const icon = p.housenumber ? '⌂' : (p.type === 'city' || p.type === 'district' || p.type === 'county' || p.type === 'state') ? '◎' : p.type === 'street' ? '═' : '⌖';
+      out.push({ title, sub, lat, lng, name: title, icon });
+      if (out.length >= 6) break;
+    }
+    return out;
+  } catch (e) { return e.name === 'AbortError' ? null : nominatimSuggest(q, c); } // Photon down or blocked: use Nominatim instead
+}
+// Backup suggestions from OpenStreetMap Nominatim (used only if Photon can't be reached)
+async function nominatimSuggest(q, c) {
+  sugCtl = new AbortController();
+  const vb = [c.lng - 1, c.lat + 1, c.lng + 1, c.lat - 1].join(',');
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&viewbox=${vb}&q=${encodeURIComponent(q)}`, { signal: sugCtl.signal });
+    if (!r.ok) return null;
+    return (await r.json()).map(p => { const a = p.address || {}, street = [a.house_number, a.road].filter(Boolean).join(' ');
+      const title = p.name || street || p.display_name.split(',')[0];
+      return { title, sub: p.display_name.split(', ').filter(x => x !== title).slice(0, 4).join(', '), lat: +p.lat, lng: +p.lon, name: title, icon: a.house_number ? '\u2302' : '\u2316' }; });
+  } catch (e) { return null; }
+}
+// Preview suggestions: towns/ZIPs named in full, then towns/ZIPs that start with what you're typing
+async function offlineSuggest(q) {
+  let g; try { g = await loadGaz(); } catch (e) { return []; }
+  const out = (await offlineSearch(q)).map(h => ({ title: h.label, sub: h.note, lat: h.lat, lng: h.lng, name: h.name, icon: /ZIP/.test(h.note) ? '#' : '◎' }));
+  const seen = new Set(out.map(h => h.name)), add = (p, title, sub, icon) => { if (out.length >= 6 || seen.has(p.name)) return; seen.add(p.name); out.push({ title, sub, lat: p.lat, lng: p.lng, name: p.name, icon }); };
+  const zip = (q.match(/\b\d{2,5}$/) || [])[0];
+  if (zip) for (const z of g.zipList || (g.zipList = Object.keys(g.zips).sort())) if (z.startsWith(zip)) { const e = g.zips[z]; add({ name: e[2] + ' ' + z, lat: e[0], lng: e[1] }, `${e[2]}, IL ${z}`, 'ZIP code · demo pin at ZIP center', '#'); }
+  const words = q.toLowerCase().split(',').pop().replace(/[^a-z ]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const sorted = g.sortedNames || (g.sortedNames = [...g.byName.keys()].sort());
+  for (let k = Math.min(3, words.length); k >= 1 && !zip; k--) { // try the last 3, 2, then 1 typed words as the start of a town name
+    const pre = words.slice(-k).join(' '); if (pre.length < 2 && words.length > 1) continue;
+    const m = sorted.filter(n => n.startsWith(pre)).sort((a, b) => (a !== pre) - (b !== pre) || a.length - b.length);
+    m.forEach(n => { const p = g.byName.get(n); add(p, p.name + ', IL', 'Illinois town · demo pin at town center', '◎'); });
+    if (m.length) break;
+  }
+  return out;
+}
+async function suggest(q) {
+  const seq = ++sugSeq;
+  const list = map._preview ? await offlineSuggest(q) : await photon(q);
+  if (seq !== sugSeq || $('q').value.trim() !== q || list == null) return;
+  if (map._preview) renderResults(list, list.length ? '' : PREVIEW_MISS(q));
+  else renderResults(list, list.length ? '' : `No suggestions for “${q}” yet. Keep typing, or press Enter to search.`);
+}
+$('q').addEventListener('input', () => {
+  clearTimeout(sugTimer); $('preview').classList.remove('show');
+  const q = $('q').value.trim();
+  if (q.length < 2) return closeResults();
+  sugTimer = setTimeout(() => suggest(q), map._preview ? 60 : 250); // short pause so we don't query on every keystroke
+});
+$('q').addEventListener('focus', () => { const q = $('q').value.trim(); if (q.length >= 2 && !hits.length && !navActive) suggest(q); });
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
+  else if (e.key === 'Escape') closeResults();
+});
+document.addEventListener('pointerdown', e => { if (!$('search').contains(e.target) && !$('results').contains(e.target)) closeResults(); });
+// Enter: take the highlighted suggestion, otherwise run a full search
 $('search').onsubmit = async e => {
-  $('preview').classList.remove('show');
-  e.preventDefault(); const q = $('q').value.trim(); if (!q) return;
+  e.preventDefault(); $('preview').classList.remove('show');
+  if (active >= 0 && hits[active]) return choose(active);
+  const q = $('q').value.trim(); if (!q) return;
+  clearTimeout(sugTimer); const seq = ++sugSeq; if (sugCtl) sugCtl.abort();
   $('q').blur();
   if (map._preview) { // offline search: Illinois towns and ZIP codes
-    const hits = await offlineSearch(q);
-    $('results').innerHTML = hits.length ? hits.map((h, i) => `<button data-i="${i}">${esc(h.label)}<small>${esc(h.note)}</small></button>`).join('')
-      : `<button disabled>No Illinois town or ZIP code found in “${esc(q)}”. In this preview, include the town or ZIP (e.g. “123 Main St, Naperville” or “60540”), or long-press the map to drop a pin.</button>`;
-    $('results').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => { $('results').innerHTML = ''; const h = hits[b.dataset.i]; pickDest(L.latLng(h.lat, h.lng), h.name); });
+    const list = await offlineSuggest(q);
+    if (seq === sugSeq) renderResults(list, list.length ? '' : PREVIEW_MISS(q));
     return;
   }
   const c = me || map.getCenter();
   const vb = [c.lng - 1, c.lat + 1, c.lng + 1, c.lat - 1].join(',');
   try {
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&viewbox=${vb}&q=${encodeURIComponent(q)}`);
-    const j = await r.json();
-    $('results').innerHTML = j.length ? j.map((p, i) => `<button data-i="${i}">${esc(p.name || p.display_name.split(',')[0])}<small>${esc(p.display_name)}</small></button>`).join('') : '<button disabled>No results</button>';
-    $('results').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => { $('results').innerHTML = ''; pickDest(L.latLng(+j[b.dataset.i].lat, +j[b.dataset.i].lon), j[b.dataset.i].name || $('q').value); });
+    const j = await r.json(); if (seq !== sugSeq) return;
+    renderResults(j.map(p => ({ title: p.name || p.display_name.split(',')[0], sub: p.display_name, lat: +p.lat, lng: +p.lon, name: p.name || q })), 'No results');
   } catch (err) { toast('Search failed — check connection'); }
 };
 map.on('contextmenu', e => pickDest(e.latlng, 'Dropped pin')); // long-press on phones
@@ -479,7 +589,7 @@ $('bGo').onclick = () => {
   if (navActive) return endNav();
   navActive = true; follow = true; $('bLoc').classList.add('on');
   $('bGo').textContent = 'End'; $('bGo').classList.add('end');
-  $('step').classList.add('show'); $('preview').classList.remove('show'); $('results').innerHTML = ''; renderStep(); speak(stepText(steps[0]));
+  $('step').classList.add('show'); $('preview').classList.remove('show'); closeResults(); renderStep(); speak(stepText(steps[0]));
   if (map._preview) { map.setView(me, 12); startDemo(); } else map.setView(me, 17);
 };
 function endNav() {

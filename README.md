@@ -7,7 +7,7 @@ Mobile map navigation with live weather radar — a single-page web app prototyp
 ## Features
 - Live NEXRAD weather radar (US, via Iowa Environmental Mesonet) with a 50-minute loop; RainViewer radar outside the US
 - National Weather Service alerts for your location
-- Address search (OpenStreetMap Nominatim), driving routes and turn-by-turn directions (OSRM)
+- Address suggestions while typing (Photon, with Nominatim as backup), full address search on Enter (Nominatim), driving routes and turn-by-turn directions (OSRM)
 - Voice guidance, automatic rerouting, arrival detection
 - Zoom buttons, day / night / auto (sunset) themes
 - Traffic layer (TomTom) built in but switched off for now (`FEATURES.traffic`)
