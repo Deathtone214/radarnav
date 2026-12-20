@@ -64,6 +64,8 @@ button{cursor:pointer;border:0;background:none}
 #alert{display:none;padding:10px 14px;background:rgba(120,20,30,.94);color:#fff;border-left:4px solid var(--bad)}
 #alert.show{display:block}
 #alert b{display:block}
+#alert .ax{float:right;width:44px;height:44px;margin:-4px -6px 0 8px;border-radius:12px;background:#ffffff26;color:#fff;font-weight:700;font-size:18px}
+#alert small{opacity:.85}
 #side{position:absolute;z-index:1000;right:10px;top:50%;transform:translateY(-50%);display:grid;gap:6px}
 #side #bIn,#side #bOut{font-size:26px;font-weight:400}
 #side #bOut{margin-bottom:8px}
@@ -203,7 +205,7 @@ button{cursor:pointer;border:0;background:none}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20k</div>
+  <div id="ver">RadarNav · build 2026-12-20l</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -457,6 +459,7 @@ function startWatch() {
     me = L.latLng(p.coords.latitude, p.coords.longitude);
     if (!meMarker) { meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map); map.setView(me, 12); loadRadar(); loadAlerts(); }
     else meMarker.setLatLng(me);
+    if (alertAt && Date.now() - alertT > 60000 && me.distanceTo(alertAt) > 5000) loadAlerts(); // moved 5 km: check alerts for the new spot
     if (follow) map.panTo(me, { animate: true });
     if (navActive) onNavTick(p.coords.speed);
   }, e => { if (!map._preview) toast(e.code === 1 ? 'Allow location access to navigate' : 'Location unavailable'); }, { enableHighAccuracy: true, maximumAge: 2000 });
@@ -470,7 +473,8 @@ map.on('dragstart', () => { if (follow && !navActive) { follow = false; $('bLoc'
 let nwsAlerts = [], seenAlerts = new Set(), alertsChecked = null, alertsErr = false;
 const SEV = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3 };
 const heard = new Set(store.get('heardAlerts').split('|').filter(Boolean));
-let rdAuto = store.get('radioAuto') === '1';
+let rdAuto = store.get('radioAuto') !== '0'; // on unless the driver stopped it
+let alertAt = null, alertT = 0; // where and when alerts were last checked
 const SAMPLE_ALERTS = [
   { id: 'sample-1', _where: 'here', event: 'Winter Weather Advisory', severity: 'Moderate', headline: 'SAMPLE: Winter Weather Advisory until 6 PM for Cook County', areaDesc: 'Cook, IL', description: 'Snow expected. Total accumulations of 2 to 4 inches. Plan on slippery road conditions.', instruction: 'Slow down and use caution while traveling.' },
   { id: 'sample-2', _where: 'route', event: 'Dense Fog Advisory', severity: 'Minor', headline: 'SAMPLE: Dense Fog Advisory along your route', areaDesc: 'DuPage, IL', description: 'Visibility one quarter mile or less in dense fog.', instruction: 'If driving, slow down, use your headlights, and leave plenty of distance ahead of you.' }
@@ -498,7 +502,7 @@ async function loadAlerts() {
     res.forEach(r => r.status === 'fulfilled' && add(r.value, 'route'));
   }
   list.sort((a, b) => (a._where === b._where ? 0 : a._where === 'here' ? -1 : 1) || (SEV[a.severity] ?? 4) - (SEV[b.severity] ?? 4));
-  nwsAlerts = list; alertsChecked = new Date();
+  nwsAlerts = list; alertsChecked = new Date(); alertAt = me; alertT = Date.now();
   const fresh = list.filter(p => !seenAlerts.has(p.id)); fresh.forEach(p => seenAlerts.add(p.id));
   if (rdAuto) { const unheard = list.filter(p => !heard.has(p.id)); if (unheard.length) playAlerts(unheard); }
   else if (voice) fresh.filter(p => p.severity === 'Severe' || p.severity === 'Extreme').forEach(p => speak('Weather alert. ' + (p.headline || p.event)));
@@ -506,7 +510,9 @@ async function loadAlerts() {
   const box = $('alert'), here = list.filter(p => p._where === 'here'), onRoute = list.filter(p => p._where === 'route');
   if (here.length) box.innerHTML = here.slice(0, 2).map(p => `<b>⚠ ${esc(p.event)}</b><span>${esc(p.headline || '')}</span>`).join('<br>') + `<br><span>${onRoute.length ? '+ ' + onRoute.length + ' along your route · ' : ''}Tap to listen</span>`;
   else if (onRoute.length) box.innerHTML = `<b>⚠ ${onRoute.length} weather alert${onRoute.length > 1 ? 's' : ''} along your route</b><span>${esc(onRoute.map(p => p.event).join(', '))} · Tap to listen</span>`;
+  if (list.length) box.innerHTML = `<button type="button" class="ax" id="aStop" aria-label="Stop reading alerts" title="Stop reading alerts">✕</button>` + box.innerHTML + (rdAuto ? '<br><small>🔊 Reading alerts aloud · ✕ to stop</small>' : '');
   box.classList.toggle('show', list.length > 0);
+  if (list.length) $('aStop').onclick = e => { e.stopPropagation(); stopAlerts(); box.classList.remove('show'); };
   if ($('route').classList.contains('show') && list.length && !$('rSub').textContent.includes('⚠')) $('rSub').textContent += rainNote();
 }
 function alertSpeech(p) {
@@ -514,8 +520,18 @@ function alertSpeech(p) {
   const cut = (t, n) => { t = clean(t); if (t.length <= n) return t; const i = t.lastIndexOf('. ', n); return t.slice(0, i > 80 ? i + 1 : n); };
   return [p.event + '.', clean(p.headline).replace(/^SAMPLE: /, 'Sample. ') + '.', cut(p.description, 320), cut(p.instruction, 200)].filter(Boolean).join(' ');
 }
+function stopAlerts() { // Stop / ✕: silence now and stop reading automatically until turned back on
+  if ('speechSynthesis' in window) speechSynthesis.cancel(); try { au.volume = 1; } catch (e) {}
+  playAlerts.pending = null;
+  if (rdAuto) { rdAuto = false; store.set('radioAuto', '0'); toast('Alert reading stopped. Turn it back on in 📻 Alerts.', 3500); }
+  renderAlerts();
+}
 function playAlerts(list) { // listen-only: reads each alert in turn, lowering the radio while it talks
   if (!('speechSynthesis' in window)) return toast('This browser can’t read alerts aloud');
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) { // phones only speak after the first tap
+    if (!playAlerts.pending) document.addEventListener('pointerdown', () => { const l = playAlerts.pending; playAlerts.pending = null; if (l && rdAuto) playAlerts(l); }, { once: true });
+    playAlerts.pending = list; return;
+  }
   speechSynthesis.cancel();
   const texts = list.length ? list.map(alertSpeech) : ['No active weather alerts.'];
   try { if (!au.paused) au.volume = .25; } catch (e) {}
@@ -1019,7 +1035,7 @@ function renderAlerts() {
   const b = $('rBadge'); b.hidden = !nwsAlerts.length; b.textContent = nwsAlerts.length;
   if ($('radio').hidden || radioTab !== 'alerts') return;
   const el = $('pAlerts');
-  const ctl = `<label class="tg"><input type="checkbox" id="rdAuto"${rdAuto ? ' checked' : ''}> Read new alerts aloud automatically</label>
+  const ctl = `<label class="tg"><input type="checkbox" id="rdAuto"${rdAuto ? ' checked' : ''}> Read alerts aloud automatically for where I am</label>
     <div class="rrow"><button type="button" class="rd" id="rdAll">▶ Play all</button><button type="button" class="rd off" id="rdStop">■ Stop</button></div>`;
   const noaa = '<div class="hint">Live NOAA Weather Radio audio: <a href="https://wxradio.us/" target="_blank" rel="noopener">find a stream</a> · <a href="https://www.weather.gov/nwr/" target="_blank" rel="noopener">about NOAA Weather Radio</a> (opens in your browser).</div>';
   let body;
@@ -1032,9 +1048,9 @@ function renderAlerts() {
   el.innerHTML = ctl + body + noaa;
   el.querySelectorAll('.rd[data-i]').forEach(b => b.onclick = () => playAlerts([nwsAlerts[+b.dataset.i]]));
   $('rdAll').onclick = () => playAlerts(nwsAlerts);
-  $('rdStop').onclick = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); try { au.volume = 1; } catch (e) {} };
+  $('rdStop').onclick = stopAlerts;
   $('rdAuto').onchange = e => {
-    rdAuto = e.target.checked; store.set('radioAuto', rdAuto ? '1' : '');
+    rdAuto = e.target.checked; store.set('radioAuto', rdAuto ? '1' : '0');
     if (!('speechSynthesis' in window)) return;
     speechSynthesis.cancel(); // phones only allow speech after a tap, so say something now
     speechSynthesis.speak(new SpeechSynthesisUtterance(rdAuto ? 'Alerts radio on. New weather alerts will be read aloud.' : 'Alerts radio off.'));
