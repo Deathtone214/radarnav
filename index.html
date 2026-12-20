@@ -51,6 +51,9 @@ button{cursor:pointer;border:0;background:none}
 #results button span{font-weight:400}
 #results button span b{font-weight:700}
 #results .pin{float:left;width:22px;margin-right:6px;color:var(--mut);font-size:15px;line-height:1.4}
+#route .x,#step .x{width:46px;height:46px;border-radius:12px;background:var(--line);font-size:18px;font-weight:700;flex:none;display:grid;place-items:center}
+#step .x{margin-left:auto}
+#ver{font-size:11px;color:var(--mut);padding:0 4px;opacity:.7}
 #results .hint{font-size:12px;color:var(--mut);padding:8px 14px}
 #step{display:none;padding:12px 14px;gap:12px;align-items:center}
 #step.show{display:flex}
@@ -108,7 +111,7 @@ button{cursor:pointer;border:0;background:none}
     <button class="ib" type="submit" aria-label="Search">⌕</button>
   </form>
   <div id="results" class="card" role="listbox" aria-label="Suggested places"></div>
-  <div id="step" class="card"><div id="arrow">↑</div><div id="stepTxt"><b>—</b><span></span></div></div>
+  <div id="step" class="card"><div id="arrow">↑</div><div id="stepTxt"><b>—</b><span></span></div><button class="x" id="bStop" type="button" aria-label="Cancel navigation" title="Cancel navigation">✕</button></div>
   <div id="alert" class="card"></div>
   <div id="preview"><b>Preview mode.</b> This viewer blocks live maps, radar, GPS and search, so you're seeing a built-in map, <b>sample</b> radar (not real weather) and a <b>demo drive</b> from Chicago. Start typing an Illinois town or ZIP and pick a suggestion (the pin goes to the town center) or long-press the map, then tap Start demo. <button id="pvX" style="float:right;color:#ffd27a;font-weight:600;min-height:28px">Hide</button></div>
 </div>
@@ -130,6 +133,7 @@ button{cursor:pointer;border:0;background:none}
 <div id="bottom">
   <div id="route" class="card">
     <div class="info"><b id="rSum">—</b><span id="rSub"></span></div>
+    <button class="x" id="bCancel" type="button" aria-label="Cancel route" title="Cancel route">✕</button>
     <button class="go" id="bGo">Start</button>
   </div>
   <div id="radarBar" class="card">
@@ -138,6 +142,7 @@ button{cursor:pointer;border:0;background:none}
     <span id="rTime">--:--</span>
   </div>
   <div id="wx"></div>
+  <div id="ver">RadarNav · build 2026-12-20c</div>
 </div>
 <div id="toast"></div>
 
@@ -171,7 +176,9 @@ bases[0].addTo(map);
 // Feature flags — traffic is built but switched off until we take it on
 const FEATURES = { traffic: false };
 // If map tiles can't load (e.g. inside a sandboxed preview), show a mock grid and a notice
-bases.forEach(b => { b.on('tileload', () => map._tilesOk = true); b.on('tileerror', () => { if (!map._preview && !map._tilesOk) startPreview(); }); }); // preview only if no street tiles can load at all
+bases.forEach(b => { b.on('tileload', () => map._tilesOk = true); b.on('tileerror', () => { if (!map._preview && !map._tilesOk && !map._probing) { map._probing = true; netOk().then(ok => { map._probing = false; if (!ok && !map._tilesOk) startPreview(); }); } }); }); // preview only if the internet is really blocked (e.g. inside the Claude viewer), not on a one-off tile hiccup
+// Can this page reach the internet? (The Claude viewer blocks it; a phone or GitHub Pages doesn't.)
+const netOk = () => fetch('https://tile.openstreetmap.org/0/0/0.png', { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false);
 
 // ---------- Preview mode (built-in map + sample radar, no internet needed) ----------
 const DEMO_START = ['Chicago', 41.8786, -87.6251]; // simulated position in preview
@@ -437,18 +444,26 @@ async function offlineSuggest(q) {
 }
 async function suggest(q) {
   const seq = ++sugSeq;
-  const list = map._preview ? await offlineSuggest(q) : await photon(q);
-  if (seq !== sugSeq || $('q').value.trim() !== q || list == null) return;
+  let list = map._noNet ? null : await photon(q);
+  if (seq !== sugSeq || $('q').value.trim() !== q) return;
+  if (map._preview && !(list && list.length)) { // no internet (Claude viewer): built-in Illinois towns and ZIPs
+    if (list == null && sugCtl && !sugCtl.signal.aborted) map._noNet = true;
+    list = await offlineSuggest(q); if (seq !== sugSeq || $('q').value.trim() !== q) return;
+    return renderResults(list, list.length ? '' : PREVIEW_MISS(q));
+  }
+  if (list == null) return;
   if (map._preview) renderResults(list, list.length ? '' : PREVIEW_MISS(q));
   else renderResults(list, list.length ? '' : `No suggestions for “${q}” yet. Keep typing, or press Enter to search.`);
 }
-$('q').addEventListener('input', () => {
+let lastQ = '';
+function onType() { // runs on every letter; some Android keyboards only send keyup, so both are wired
+  const q = $('q').value.trim(); if (q === lastQ) return; lastQ = q;
   clearTimeout(sugTimer); $('preview').classList.remove('show');
-  const q = $('q').value.trim();
-  if (q.length < 2) return closeResults();
-  sugTimer = setTimeout(() => suggest(q), map._preview ? 60 : 250); // short pause so we don't query on every keystroke
-});
-$('q').addEventListener('focus', () => { const q = $('q').value.trim(); if (q.length >= 2 && !hits.length && !navActive) suggest(q); });
+  if (!q) return closeResults();
+  sugTimer = setTimeout(() => suggest(q), map._noNet ? 30 : 200); // tiny pause so fast typing doesn't flood the service
+}
+['input', 'keyup', 'compositionend'].forEach(ev => $('q').addEventListener(ev, onType));
+$('q').addEventListener('focus', () => { const q = $('q').value.trim(); if (q && !hits.length && !navActive) suggest(q); });
 $('q').addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
@@ -462,7 +477,7 @@ $('search').onsubmit = async e => {
   const q = $('q').value.trim(); if (!q) return;
   clearTimeout(sugTimer); const seq = ++sugSeq; if (sugCtl) sugCtl.abort();
   $('q').blur();
-  if (map._preview) { // offline search: Illinois towns and ZIP codes
+  if (map._preview && map._noNet) { // no internet: Illinois towns and ZIP codes
     const list = await offlineSuggest(q);
     if (seq === sugSeq) renderResults(list, list.length ? '' : PREVIEW_MISS(q));
     return;
@@ -473,7 +488,10 @@ $('search').onsubmit = async e => {
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&viewbox=${vb}&q=${encodeURIComponent(q)}`);
     const j = await r.json(); if (seq !== sugSeq) return;
     renderResults(j.map(p => ({ title: p.name || p.display_name.split(',')[0], sub: p.display_name, lat: +p.lat, lng: +p.lon, name: p.name || q })), 'No results');
-  } catch (err) { toast('Search failed — check connection'); }
+  } catch (err) {
+    if (map._preview) { map._noNet = true; const list = await offlineSuggest(q); if (seq === sugSeq) renderResults(list, list.length ? '' : PREVIEW_MISS(q)); }
+    else toast('Search failed — check connection');
+  }
 };
 map.on('contextmenu', e => pickDest(e.latlng, 'Dropped pin')); // long-press on phones
 
@@ -493,6 +511,7 @@ async function getRoute() {
     else {
       const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${me.lng},${me.lat};${dest.ll.lng},${dest.ll.lat}?overview=full&geometries=geojson&steps=true`);
       const j = await r.json(); if (!j.routes?.length) throw 0;
+      if (!dest) return; // cancelled while the route was loading
       routeData = j.routes[0];
     }
     if (routeLine) map.removeLayer(routeLine);
@@ -592,6 +611,14 @@ $('bGo').onclick = () => {
   $('step').classList.add('show'); $('preview').classList.remove('show'); closeResults(); renderStep(); speak(stepText(steps[0]));
   if (map._preview) { map.setView(me, 12); startDemo(); } else map.setView(me, 17);
 };
+function cancelRoute() {
+  const was = navActive; endNav(); dest = null; routeData = null;
+  follow = false; $('bLoc').classList.remove('on');
+  toast(was ? 'Navigation cancelled' : 'Route cleared'); if (was) speak('Navigation cancelled');
+  if (me) map.setView(me, Math.min(map.getZoom(), 14));
+}
+$('bCancel').onclick = cancelRoute;
+$('bStop').onclick = cancelRoute;
 function endNav() {
   if (demo) { clearInterval(demo.t); demo = null; }
   navActive = false; $('step').classList.remove('show'); $('route').classList.remove('show');
