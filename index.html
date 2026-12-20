@@ -147,6 +147,11 @@ button{cursor:pointer;border:0;background:none}
 .rd{min-height:44px;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;padding:0 14px;justify-self:start}
 .lnk{display:block;padding:12px;border-radius:12px;background:var(--line);color:var(--ink);text-decoration:none}
 .lnk small{display:block;color:var(--mut)}
+#zBox summary{cursor:pointer;min-height:40px;display:grid;align-content:center}
+#zForm{display:grid;gap:8px;margin-top:8px}
+#zForm label:not(.tg){display:grid;gap:4px;font-size:13px;color:var(--mut)}
+#zForm input:not([type=checkbox]),#zForm select{padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px}
+#zStat.live{color:var(--ok);font-weight:600}
 .tg{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600}
 .tg input{width:22px;height:22px;accent-color:var(--acc)}
 .rrow{display:flex;gap:8px}
@@ -198,7 +203,7 @@ button{cursor:pointer;border:0;background:none}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20j</div>
+  <div id="ver">RadarNav · build 2026-12-20k</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -218,7 +223,23 @@ button{cursor:pointer;border:0;background:none}
   <div id="pAlerts" class="pane" hidden></div>
   <div id="pCb" class="pane" hidden>
     <div class="hint"><b>Phones can’t pick up real CB signals.</b> A true CB needs a CB radio in the truck. These put CB-style talk and scanner audio on the internet. Use hands-free only, and never while driving unsafely.</div>
-    <a class="lnk" href="https://zello.com/" target="_blank" rel="noopener"><b>Zello</b><small>Push-to-talk app with free public channels. Zello no longer has channel search, so you join by the exact channel name or an invite link that drivers share. Listening in RadarNav itself isn’t available yet.</small></a>
+    <a class="lnk" href="https://zello.com/" target="_blank" rel="noopener"><b>Zello</b><small>Push-to-talk app with free public channels. Zello no longer has channel search, so you join by the exact channel name or an invite link that drivers share. Have a login? Use the box below to listen in RadarNav.</small></a>
+    <details id="zBox" class="lnk">
+      <summary><b>Listen to Zello with your account</b> <small>Experimental · listen only</small></summary>
+      <form id="zForm" autocomplete="on">
+        <div class="hint">Your login is sent only to Zello, straight from this phone. A separate listen-only Zello account is safest.</div>
+        <label>Account type<select id="zKind"><option value="ff">Free Zello (needs a developer token)</option><option value="work">Zello Work</option></select></label>
+        <label id="zNetRow" hidden>Zello Work network<input id="zNet" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="yourcompany"></label>
+        <label>Channel name (exact)<input id="zCh" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+        <label>Username<input id="zUser" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+        <label>Password<input id="zPass" type="password" autocomplete="current-password"></label>
+        <label id="zTokRow">Developer token<input id="zTok" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="From developers.zello.com (lasts 30 days)"></label>
+        <label class="tg"><input type="checkbox" id="zSave"> Remember on this phone</label>
+        <div class="rrow"><button type="submit" class="rd" id="zGo">▶ Listen</button><button type="button" class="rd off" id="zStop">■ Stop</button></div>
+        <div id="zStat" class="hint" aria-live="polite">Not connected.</div>
+        <div class="hint">Free Zello: leave username and password empty to listen anonymously to open channels. You still need a free developer token from <a href="https://developers.zello.com/" target="_blank" rel="noopener">developers.zello.com</a>.</div>
+      </form>
+    </details>
     <a class="lnk" href="https://truckerpath.com/" target="_blank" rel="noopener"><b>Trucker Path</b><small>Trucking app that has offered a built-in CB feature and friends network.</small></a>
     <a class="lnk" href="https://www.broadcastify.com/listen/" target="_blank" rel="noopener"><b>Broadcastify</b><small>Live police, fire, rail, aviation and marine scanner audio.</small></a>
     <div class="hint">On a real CB, Channel 9 is for emergencies and Channel 19 is the common highway and trucker channel.</div>
@@ -1045,6 +1066,100 @@ $('rst').innerHTML = '<option value="">All states</option>' + US_STATES.map(s =>
 const sv = store.get('radioState'); $('rst').value = sv === '-' ? '' : US_STATES.includes(sv) ? sv : 'Illinois';
 ['rq', 'rst'].forEach(id => $(id).addEventListener('input', () => { if (id === 'rst') store.set('radioState', $('rst').value.trim() || '-'); clearTimeout(rbTimer); rbTimer = setTimeout(loadStations, 450); }));
 renderChips();
+
+// ---------- Zello listen-only (your own account, experimental) ----------
+// Connects straight from the phone to Zello's Channel API (WebSocket). Free Zello needs a developer
+// token from developers.zello.com; Zello Work needs network, username and password. Voice is Opus,
+// decoded with the browser's WebCodecs AudioDecoder and played through Web Audio. Nothing is sent
+// anywhere but Zello; the login is saved on this phone only if "Remember" is ticked.
+const Z = { ws: null, ctx: null, streams: new Map(), next: 0, want: false, tries: 0, refresh: null, seq: 0, timer: null };
+function zSet(t, live) { $('zStat').textContent = t; $('zStat').classList.toggle('live', !!live); }
+function zKindUI() { const w = $('zKind').value === 'work'; $('zNetRow').hidden = !w; $('zTokRow').hidden = w; }
+$('zKind').onchange = zKindUI;
+try { const z = JSON.parse(store.get('zello') || 'null'); if (z) { ['zKind', 'zNet', 'zCh', 'zUser', 'zPass', 'zTok'].forEach(k => { if (z[k] != null) $(k).value = z[k]; }); $('zSave').checked = true; } } catch (e) {}
+zKindUI();
+function zCfg() { const c = {}; ['zKind', 'zNet', 'zCh', 'zUser', 'zPass', 'zTok'].forEach(k => c[k] = $(k).value.trim()); return c; }
+$('zForm').onsubmit = e => {
+  e.preventDefault();
+  const c = zCfg();
+  if (!c.zCh) return zSet('Type the exact channel name.');
+  if (c.zKind === 'work' && (!c.zNet || !c.zUser || !c.zPass)) return zSet('Zello Work needs the network name, username and password.');
+  if (c.zKind === 'ff' && !c.zTok) return zSet('Free Zello needs a developer token from developers.zello.com.');
+  if (c.zKind === 'ff' && !!c.zUser !== !!c.zPass) return zSet('Enter both username and password, or leave both empty to listen anonymously.');
+  if (!('AudioDecoder' in window)) return zSet('This browser can’t play Zello audio. Try Chrome on Android or a current desktop browser.');
+  store.set('zello', $('zSave').checked ? JSON.stringify(c) : '');
+  if (!Z.ctx) Z.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  Z.ctx.resume(); // must start from this tap on phones
+  Z.want = true; Z.tries = 0; Z.refresh = null; zConnect(c);
+};
+$('zSave').onchange = () => { if (!$('zSave').checked) store.set('zello', ''); };
+$('zStop').onclick = zStop;
+function zStop() { Z.want = false; clearTimeout(Z.timer); if (Z.ws) try { Z.ws.close(); } catch (e) {} Z.ws = null; zEndAll(); zSet('Not connected.'); }
+function zConnect(c) {
+  if (Z.ws) try { Z.ws.onclose = null; Z.ws.close(); } catch (e) {}
+  const url = c.zKind === 'work' ? 'wss://zellowork.io/ws/' + encodeURIComponent(c.zNet.toLowerCase()) : 'wss://zello.io/ws';
+  zSet('Connecting to Zello…');
+  let ws; try { ws = new WebSocket(url); } catch (e) { return zSet('Could not open a connection to Zello.'); }
+  ws.binaryType = 'arraybuffer'; Z.ws = ws; Z.seq = 0;
+  ws.onopen = () => {
+    const m = { command: 'logon', seq: ++Z.seq, channels: [c.zCh], platform_type: 'web', platform_name: 'RadarNav' };
+    if (c.zKind === 'ff') { if (Z.refresh) m.refresh_token = Z.refresh; else m.auth_token = c.zTok; m.listen_only = true; }
+    if (c.zUser) { m.username = c.zUser; m.password = c.zPass; }
+    ws.send(JSON.stringify(m));
+  };
+  ws.onmessage = ev => {
+    if (typeof ev.data !== 'string') return zPacket(new Uint8Array(ev.data));
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.seq === 1 && m.error) { Z.want = false; const why = { 'not authorized': 'Zello refused the login. Check username, password' + (c.zKind === 'ff' ? ' and token (developer tokens expire after 30 days).' : '.'), 'not enough params': 'Zello needs more login details.' }[m.error] || 'Zello said: ' + m.error; zSet(why); return ws.close(); }
+    if (m.seq === 1 && m.success) { Z.tries = 0; if (m.refresh_token) Z.refresh = m.refresh_token; zSet('Logged in. Joining “' + c.zCh + '”…'); }
+    if (m.command === 'on_channel_status') {
+      if (m.status === 'online') zSet('Listening to “' + m.channel + '” · ' + (m.users_online || 0) + ' online', true);
+      else zSet('Channel “' + m.channel + '” is offline' + (m.error ? ': ' + m.error : '') + (m.error_type === 'configuration' ? ' (this channel doesn’t allow API listeners)' : '') + '.');
+    }
+    if (m.command === 'on_stream_start' && m.codec === 'opus') zStart(m);
+    if (m.command === 'on_stream_stop') zEnd(m.stream_id);
+    if (m.command === 'on_error') zSet('Zello error: ' + m.error);
+  };
+  ws.onclose = () => {
+    zEndAll(); if (Z.ws !== ws) return; Z.ws = null;
+    if (!Z.want) return;
+    if (++Z.tries > 5) { Z.want = false; return zSet('Lost the connection to Zello. Tap Listen to try again.'); }
+    zSet('Connection dropped. Reconnecting…'); Z.timer = setTimeout(() => Z.want && zConnect(c), 2000 * Z.tries);
+  };
+}
+function zStart(m) {
+  const h = Uint8Array.from(atob(m.codec_header), ch => ch.charCodeAt(0));
+  const rate = h[0] | h[1] << 8 || 16000;
+  const st = { from: m.from || 'someone', rate, dur: (m.packet_duration || 20) * 1000, dec: null };
+  try {
+    st.dec = new AudioDecoder({ output: d => zPlay(d), error: () => {} });
+    st.dec.configure({ codec: 'opus', sampleRate: rate, numberOfChannels: 1 });
+  } catch (e) { return zSet('This browser can’t decode Zello audio.'); }
+  Z.streams.set(m.stream_id, st);
+  try { if (!au.paused) au.volume = .25; } catch (e) {}
+  zSet('🔊 ' + st.from + ' is talking on “' + $('zCh').value.trim() + '”', true);
+}
+function zPacket(b) {
+  if (b[0] !== 1 || b.length < 10) return;
+  const v = new DataView(b.buffer, b.byteOffset), sid = v.getUint32(1), pid = v.getUint32(5), st = Z.streams.get(sid);
+  if (!st || st.dec.state !== 'configured') return;
+  try { st.dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: pid * st.dur, data: b.subarray(9) })); } catch (e) {}
+}
+function zPlay(d) {
+  try {
+    const n = d.numberOfFrames, pcm = new Float32Array(n);
+    d.copyTo(pcm, { planeIndex: 0, format: 'f32-planar' });
+    const buf = Z.ctx.createBuffer(1, n, d.sampleRate); buf.copyToChannel(pcm, 0);
+    const src = Z.ctx.createBufferSource(); src.buffer = buf; src.connect(Z.ctx.destination);
+    const t = Math.max(Z.ctx.currentTime + .12, Z.next); src.start(t); Z.next = t + buf.duration;
+  } catch (e) {} finally { d.close(); }
+}
+function zEnd(id) {
+  const st = Z.streams.get(id); if (!st) return; Z.streams.delete(id);
+  st.dec.flush().catch(() => {}).finally(() => { try { st.dec.close(); } catch (e) {} });
+  if (!Z.streams.size) { setTimeout(() => { if (!Z.streams.size) { try { au.volume = 1; } catch (e) {} } }, 800); if (Z.ws) zSet('Listening to “' + $('zCh').value.trim() + '” · last: ' + st.from, true); }
+}
+function zEndAll() { [...Z.streams.keys()].forEach(zEnd); }
 
 loadRadar();
 startWatch();
