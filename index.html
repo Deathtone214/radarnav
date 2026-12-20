@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -155,15 +156,17 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 // ---------- Map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([41.88, -87.63], 9);
 window.radarNav = { map }; // handy for debugging in the browser console
+// Street map: OpenStreetMap (free, no key). Night mode darkens it with a filter on its own pane,
+// so the radar and route colors stay true.
+map.createPane('street').style.zIndex = 150;
 const bases = [
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }),
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' })
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { pane: 'street', maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' })
 ];
-let baseIdx = 0; bases[0].addTo(map);
+bases[0].addTo(map);
 // Feature flags — traffic is built but switched off until we take it on
 const FEATURES = { traffic: false };
 // If map tiles can't load (e.g. inside a sandboxed preview), show a mock grid and a notice
-bases.forEach(b => b.on('tileerror', () => { if (!map._preview) startPreview(); }));
+bases.forEach(b => { b.on('tileload', () => map._tilesOk = true); b.on('tileerror', () => { if (!map._preview && !map._tilesOk) startPreview(); }); }); // preview only if no street tiles can load at all
 
 // ---------- Preview mode (built-in map + sample radar, no internet needed) ----------
 const DEMO_START = ['Chicago', 41.8786, -87.6251]; // simulated position in preview
@@ -547,7 +550,7 @@ function applyTheme() {
   if (n === night && !applyTheme.force) return; night = n; applyTheme.force = false;
   document.body.dataset.mode = n ? 'night' : 'day';
   document.querySelector('meta[name=theme-color]').content = n ? '#0b1d2a' : '#eef3f6';
-  if (!map._preview) { bases.forEach(b => map.removeLayer(b)); bases[n ? 0 : 1].addTo(map).bringToBack(); }
+  map.getPane('street').style.filter = n ? 'invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)' : 'none';
   if (pv.states) {
     pv.states.setStyle(n ? { color: '#4f86a6', weight: 1.5, fillColor: '#123447', fillOpacity: 1 } : { color: '#8fb3c7', weight: 1.5, fillColor: '#f4f1ea', fillOpacity: 1 });
     pv.counties.setStyle(n ? { color: '#2b5870', weight: .7, fill: false } : { color: '#d3cfc4', weight: .8, fill: false });
