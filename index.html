@@ -281,7 +281,7 @@ body.drive #side #bOut{margin-bottom:0}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20s</div>
+  <div id="ver">RadarNav · build 2026-12-20t</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -373,6 +373,7 @@ async function startPreview() {
   if (watchId != null) navigator.geolocation.clearWatch(watchId);
   me = L.latLng(DEMO_START[1], DEMO_START[2]);
   meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map);
+  if (carMode) setFollow(true);
   pv.cities = CITIES.map(([n, la, lo]) => L.circleMarker([la, lo], { radius: 4, color: '#fff', weight: 1, fillColor: '#21c3ff', fillOpacity: 1, interactive: false }).bindTooltip(n, { permanent: true, direction: 'right', className: 'city' }).addTo(map));
   applyTheme();
   loadRadar();
@@ -532,20 +533,50 @@ map.on('moveend', () => { if (map._preview) return; const c = map.getCenter(); i
 
 // ---------- Location ----------
 let me = null, meMarker = null, follow = false, watchId = null;
+// Follow my car (build t): without a route, the map moves with you and your blue dot becomes your vehicle,
+// turned the way you're heading. Once you're moving it switches to driver's view (if that's on in Settings).
+let carMode = store.get('carMode') !== '0'; // on unless the driver turned it off
+let pausedAt = 0, carDriveOff = false, slowSince = 0, lastFix = null;
+const DRIVE_SPEED = 4.5; // m/s, about 10 mph: you're driving
+function setFollow(on) { follow = on; $('bLoc').classList.toggle('on', on); if (on) pausedAt = 0; meIcon(); }
+function onFix(c) {
+  me = L.latLng(c.latitude, c.longitude);
+  if (!meMarker) { meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map); map.setView(me, carMode ? 15 : 12); loadRadar(); loadAlerts(); if (carMode) setFollow(true); }
+  else meMarker.setLatLng(me);
+  if (alertAt && Date.now() - alertT > 60000 && me.distanceTo(alertAt) > 5000) loadAlerts(); // moved 5 km: check alerts for the new spot
+  if (drive || navActive || carMode) gpsHeading(c);
+  let v = c.speed; // some phones leave speed out: work it out from the last two fixes
+  if ((v == null || isNaN(v)) && lastFix) { const dt = (Date.now() - lastFix.t) / 1000; v = dt > .5 ? me.distanceTo(lastFix.ll) / dt : lastFix.v; }
+  lastFix = { ll: me, t: Date.now(), v: v || 0 };
+  if (carMode && !navActive) carTick(v);
+  if (follow) map.panTo(me, { animate: true, duration: .8, easeLinearity: 1 });
+  if (navActive) onNavTick(c.speed);
+}
+function carTick(v) {
+  v = v || 0;
+  // you moved the map by hand: pick up following again after 15 s once you're driving
+  if (!follow && pausedAt && v > DRIVE_SPEED && Date.now() - pausedAt > 15000) { setFollow(true); toast('Following your car again'); }
+  if (v > DRIVE_SPEED) {
+    slowSince = 0;
+    if (follow && drivePref && !drive && !carDriveOff) { setDrive(true); toast('Driving mode'); }
+  } else if (v < 1) {
+    if (!slowSince) slowSince = Date.now();
+    if (Date.now() - slowSince > 120000) carDriveOff = false; // parked 2 min: next drive can switch driver's view on again
+  }
+}
 function startWatch() {
   if (!navigator.geolocation) return toast('Location not supported');
-  watchId = navigator.geolocation.watchPosition(p => {
-    me = L.latLng(p.coords.latitude, p.coords.longitude);
-    if (!meMarker) { meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map); map.setView(me, 12); loadRadar(); loadAlerts(); }
-    else meMarker.setLatLng(me);
-    if (alertAt && Date.now() - alertT > 60000 && me.distanceTo(alertAt) > 5000) loadAlerts(); // moved 5 km: check alerts for the new spot
-    if (drive || navActive) gpsHeading(p.coords);
-    if (follow) map.panTo(me, { animate: true });
-    if (navActive) onNavTick(p.coords.speed);
-  }, e => { if (!map._preview) toast(e.code === 1 ? 'Allow location access to navigate' : 'Location unavailable'); }, { enableHighAccuracy: true, maximumAge: 2000 });
+  watchId = navigator.geolocation.watchPosition(p => onFix(p.coords),
+    e => { if (!map._preview && (e.code === 1 || !me)) toast(e.code === 1 ? 'Allow location access to navigate' : 'Location unavailable'); }, { enableHighAccuracy: true, maximumAge: 2000 });
 }
-$('bLoc').onclick = () => { if (!me) return startWatch(); follow = !follow; $('bLoc').classList.toggle('on', follow); if (follow) map.setView(me, Math.max(map.getZoom(), 15)); };
-map.on('dragstart', () => { if (follow && !navActive) { follow = false; $('bLoc').classList.remove('on'); } });
+function setCarMode(on) {
+  carMode = on; store.set('carMode', on ? '1' : '0'); carDriveOff = false;
+  if (on && me) { setFollow(true); map.setView(me, Math.max(map.getZoom(), 15)); }
+  if (!on && drive && !navActive) setDrive(false);
+  meIcon();
+}
+$('bLoc').onclick = () => { if (!me) return startWatch(); setFollow(!follow); if (follow) map.setView(me, Math.max(map.getZoom(), 15)); };
+map.on('dragstart', () => { if (follow && !navActive) { setFollow(false); pausedAt = Date.now(); if (carMode) toast('Map paused. Tap the location button to follow your car'); } });
 
 // ---------- Weather alerts (US, National Weather Service) ----------
 // Checks api.weather.gov (free, no key) where you are and at points along the planned route.
@@ -962,7 +993,7 @@ $('bGo').onclick = () => {
 };
 function cancelRoute() {
   const was = navActive; endNav(); dest = null; routeData = null;
-  follow = false; $('bLoc').classList.remove('on');
+  setFollow(carMode);
   toast(was ? 'Navigation cancelled' : 'Route cleared'); if (was) speak('Navigation cancelled');
   if (me) map.setView(me, Math.min(map.getZoom(), 14));
 }
@@ -1054,7 +1085,7 @@ $('compass').onclick = () => {
   if (!drive) return toast('North is up');
   northUp = !northUp; store.set('northUp', northUp ? '1' : '0'); applyRot(); toast(northUp ? 'North up' : 'Heading up');
 };
-$('bDrive').onclick = () => { const on = !drive; if (on && !me) return toast('Waiting for your location…'); drivePref = on; store.set('driveView', on ? '1' : '0'); setDrive(on); toast(on ? "Driver's view on" : 'Map view'); };
+$('bDrive').onclick = () => { const on = !drive; if (on && !me) return toast('Waiting for your location…'); if (!navActive) carDriveOff = !on; drivePref = on; store.set('driveView', on ? '1' : '0'); setDrive(on); toast(on ? "Driver's view on" : 'Map view'); };
 function ensureMini() {
   if (mini) return;
   mini = L.map('mini', { zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false }).setView(me || map.getCenter(), 8);
@@ -1194,10 +1225,10 @@ const VEH_DEF = { drive: 'sedan', bike: 'cyclist', walk: 'walker' };
 const vehFor = m => VEH[store.get('veh_' + m)] ? store.get('veh_' + m) : VEH_DEF[m];
 let veh = vehFor(tmode), vehN = 0;
 const vehSvg = k => `<svg viewBox="0 0 48 48" aria-hidden="true">${VEH[k][2](vehN++)}</svg>`; // fresh ids so gradients never clash
-function meIcon() { // vehicle on the map while navigating; the plain blue dot otherwise
+function meIcon() { // vehicle on the map while navigating or following your car; the plain blue dot otherwise
   $('car').innerHTML = vehSvg(veh);
   if (!meMarker) return;
-  const v = navActive && !drive;
+  const v = (navActive || carMode) && !drive;
   meMarker.setIcon(L.divIcon({ className: '', html: v ? `<div class="veh" style="transform:rotate(${driveRot}deg)">${vehSvg(veh)}</div>` : '<div class="me"></div>', iconSize: v ? [52, 52] : [20, 20] }));
   if (v) meMarker.getElement().onclick = openVeh;
 }
@@ -1516,7 +1547,8 @@ let ui = { ...UI_DEF }; try { Object.assign(ui, JSON.parse(store.get('ui') || '{
 const UI_EL = { zoom: ['bIn', 'bOut'], radar: ['bRadar'], loc: ['bLoc'], voice: ['bVoice'], radio: ['bRadio'], theme: ['bTheme'], drivebtn: ['bDrive'], slider: ['radarBar', 'rLeg'], wx: ['wx'], compass: ['compass'], miniCompass: ['miniN'] };
 const UI_TAB = { tStations: 'stations', tAlerts: 'alerts', tZello: 'cb' };
 const SETTINGS = [
-  ['Navigation', [['compass', 'Compass on the map'], ['mini', 'Overview map with radar (driver’s view)'], ['miniCompass', 'Compass on the overview map'], ['_drivePref', 'Start navigation in driver’s view'], ['_northUp', 'North up in driver’s view']]],
+  ['Driving', [['_carMode', 'Follow my car: map moves with me and shows my vehicle'], ['_drivePref', 'Driver’s view (tilted, heading up) when driving or navigating'], ['_northUp', 'North up in driver’s view']]],
+  ['Navigation', [['compass', 'Compass on the map'], ['mini', 'Overview map with radar (driver’s view)'], ['miniCompass', 'Compass on the overview map']]],
   ['Map buttons', [['zoom', 'Zoom + and −'], ['radar', 'Radar on/off'], ['loc', 'My location'], ['voice', 'Voice guidance'], ['radio', 'Radio'], ['theme', 'Day / night'], ['drivebtn', 'Driver’s view']]],
   ['Weather', [['slider', 'Radar time slider and color legend'], ['wx', 'Radar source line']]],
   ['Radio tabs', [['tStations', 'Stations'], ['tAlerts', 'Alerts'], ['tZello', 'Zello']]]
@@ -1531,7 +1563,7 @@ function applyUI() {
   if (drive && ui.mini) { ensureMini(); setTimeout(() => { mini.invalidateSize(); miniSync(true); }, 50); }
 }
 function openSettings() {
-  const val = k => k === '_drivePref' ? drivePref : k === '_northUp' ? northUp : !!ui[k];
+  const val = k => k === '_carMode' ? carMode : k === '_drivePref' ? drivePref : k === '_northUp' ? northUp : !!ui[k];
   $('setList').innerHTML = SETTINGS.map(([h, items]) => `<h3>${h}</h3>` + items.map(([k, n]) => `<label class="tg"><input type="checkbox" data-k="${k}"${val(k) ? ' checked' : ''}> ${n}</label>`).join('')).join('')
     + `<h3>Your icon</h3><button type="button" class="rd" id="setVeh">Choose icon for ${TRAVEL[tmode].noun.toLowerCase()}…</button>`
     + `<button type="button" class="rd off" id="setReset">Show everything again</button>`;
@@ -1541,7 +1573,8 @@ function openSettings() {
 }
 $('setList').onchange = e => {
   const k = e.target.dataset.k; if (!k) return; const on = e.target.checked;
-  if (k === '_drivePref') { drivePref = on; store.set('driveView', on ? '1' : '0'); return; }
+  if (k === '_carMode') { setCarMode(on); toast(on ? 'Follow my car on' : 'Follow my car off'); return; }
+  if (k === '_drivePref') { drivePref = on; store.set('driveView', on ? '1' : '0'); if (!on && drive && !navActive) setDrive(false); return; }
   if (k === '_northUp') { northUp = on; store.set('northUp', on ? '1' : '0'); applyRot(); return; }
   ui[k] = on ? 1 : 0; store.set('ui', JSON.stringify(ui)); applyUI();
 };
