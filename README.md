@@ -6,7 +6,8 @@ Mobile map navigation with live weather radar — a single-page web app prototyp
 
 ## Features
 - Live NEXRAD weather radar (US, via Iowa Environmental Mesonet) with a 50-minute loop; RainViewer radar outside the US
-- National Weather Service alerts for your location
+- National Weather Service alerts for your location and along your route, read aloud
+- Radio panel (📻): live internet radio stations by category and state (Radio Browser), plus a Zello tab to listen to channels with your own login, and a Broadcastify scanner-feeds link
 - Address suggestions while typing (Photon, with Nominatim as backup), full address search on Enter (Nominatim), driving routes and turn-by-turn directions (OSRM)
 - Voice guidance, automatic rerouting, arrival detection, ✕ button to cancel a route or active navigation
 - Zoom buttons, day / night / auto (sunset) themes

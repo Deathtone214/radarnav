@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b1d2a">
 <title>RadarNav</title>
-<meta name="claude:search" content="RadarNav is a mobile map navigation app with a live weather radar overlay, address search, driving routes and turn-by-turn directions. It has a full-screen map with day, night and automatic sunset themes, floating zoom and layer buttons, a radar time slider at the bottom, and a Radio panel with live internet radio stations, weather alerts read aloud and links to CB-style talk apps. Similar to Google Maps or Waze combined with a weather radar app.">
+<meta name="claude:search" content="RadarNav is a mobile map navigation app with a live weather radar overlay, address search, driving routes and turn-by-turn directions. It has a full-screen map with day, night and automatic sunset themes, floating zoom and layer buttons, a radar time slider at the bottom, and a Radio panel with live internet radio stations, weather alerts read aloud, and a Zello tab to listen to channels with your own login. Similar to Google Maps or Waze combined with a weather radar app.">
 <style>
 #preview{padding:10px 14px;border-radius:14px;background:#3a2a05f0;border-left:4px solid #ffb020;color:#fff3d6;font:13px/1.4 Inter,system-ui,sans-serif;display:none}
 #preview.show{display:block}
@@ -183,7 +183,7 @@ button{cursor:pointer;border:0;background:none}
   <button class="ib" id="bTraffic" aria-label="Toggle traffic" title="Traffic" hidden>🚦</button>
   <button class="ib" id="bLoc" aria-label="Center on my location" title="My location">➤</button>
   <button class="ib" id="bVoice" aria-label="Toggle voice guidance" title="Voice">🔈</button>
-  <button class="ib" id="bRadio" aria-label="Radio, weather alerts and CB talk" title="Radio">📻</button>
+  <button class="ib" id="bRadio" aria-label="Radio, weather alerts and Zello" title="Radio">📻</button>
   <button class="ib" id="bTheme" aria-label="Day or night mode" title="Day / night mode">
     <svg class="ic ic-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
     <svg class="ic ic-day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
@@ -205,14 +205,14 @@ button{cursor:pointer;border:0;background:none}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20l</div>
+  <div id="ver">RadarNav · build 2026-12-20m</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
     <div id="rtabs" role="tablist">
       <button type="button" role="tab" data-t="stations" aria-selected="true">Stations</button>
       <button type="button" role="tab" data-t="alerts" aria-selected="false">Alerts<i id="rBadge" hidden></i></button>
-      <button type="button" role="tab" data-t="cb" aria-selected="false">CB talk</button>
+      <button type="button" role="tab" data-t="cb" aria-selected="false">Zello</button>
     </div>
     <button type="button" id="rClose" aria-label="Close radio">✕</button>
   </div>
@@ -224,9 +224,8 @@ button{cursor:pointer;border:0;background:none}
   </div>
   <div id="pAlerts" class="pane" hidden></div>
   <div id="pCb" class="pane" hidden>
-    <div class="hint"><b>Phones can’t pick up real CB signals.</b> A true CB needs a CB radio in the truck. These put CB-style talk and scanner audio on the internet. Use hands-free only, and never while driving unsafely.</div>
-    <a class="lnk" href="https://zello.com/" target="_blank" rel="noopener"><b>Zello</b><small>Push-to-talk app with free public channels. Zello no longer has channel search, so you join by the exact channel name or an invite link that drivers share. Have a login? Use the box below to listen in RadarNav.</small></a>
-    <details id="zBox" class="lnk">
+    <div class="hint">Listen to a Zello channel here with your own login. Join by the exact channel name: Zello no longer has channel search, so drivers share names or invite links. Never use this while driving unsafely.</div>
+    <details id="zBox" class="lnk" open>
       <summary><b>Listen to Zello with your account</b> <small>Experimental · listen only</small></summary>
       <form id="zForm" autocomplete="on">
         <div class="hint">Your login is sent only to Zello, straight from this phone. A separate listen-only Zello account is safest.</div>
@@ -242,9 +241,7 @@ button{cursor:pointer;border:0;background:none}
         <div class="hint">Free Zello: leave username and password empty to listen anonymously to open channels. You still need a free developer token from <a href="https://developers.zello.com/" target="_blank" rel="noopener">developers.zello.com</a>.</div>
       </form>
     </details>
-    <a class="lnk" href="https://truckerpath.com/" target="_blank" rel="noopener"><b>Trucker Path</b><small>Trucking app that has offered a built-in CB feature and friends network.</small></a>
-    <a class="lnk" href="https://www.broadcastify.com/listen/" target="_blank" rel="noopener"><b>Broadcastify</b><small>Live police, fire, rail, aviation and marine scanner audio.</small></a>
-    <div class="hint">On a real CB, Channel 9 is for emergencies and Channel 19 is the common highway and trucker channel.</div>
+    <a class="lnk" href="https://www.broadcastify.com/listen/" target="_blank" rel="noopener"><b>Broadcastify scanner feeds ↗</b><small>Live police, fire, rail, aviation and marine audio. Free with ads. Sign in on their site if you have an account.</small></a>
   </div>
 </div>
 <div id="toast"></div>
