@@ -65,7 +65,6 @@ class MainActivity : Activity() {
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             setGeolocationEnabled(true)
             userAgentString = "$userAgentString RadarNavAndroid/${BuildConfig.VERSION_NAME}"
@@ -94,7 +93,11 @@ class MainActivity : Activity() {
         }
         if (!hasLocation()) askLocation()
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else web.loadUrl("https://deathtone214.github.io/radarnav/")
+        else {
+            // Always open the newest web app build, never a cached copy
+            web.clearCache(true)
+            web.loadUrl("https://deathtone214.github.io/radarnav/?app=" + System.currentTimeMillis())
+        }
     }
 
     private fun hasLocation() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
