@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1d2a">
+<title>RadarNav</title>
+<meta name="claude:search" content="RadarNav is a mobile map navigation app with a live weather radar overlay, address search, driving routes and turn-by-turn directions. It has a full-screen map with day, night and automatic sunset themes, floating zoom and layer buttons, and a radar time slider at the bottom. Similar to Google Maps or Waze combined with a weather radar app.">
+<style>
+#preview{padding:10px 14px;border-radius:14px;background:#3a2a05f0;border-left:4px solid #ffb020;color:#fff3d6;font:13px/1.4 Inter,system-ui,sans-serif;display:none}
+#preview.show{display:block}
+.city{background:none!important;border:0!important;box-shadow:none!important;color:#dbeaf3!important;font:600 12px Inter,system-ui,sans-serif;text-shadow:0 1px 3px #000}
+body[data-mode=day] .city{color:#17303f!important;text-shadow:0 0 3px #fff,0 0 3px #fff}
+body[data-mode=day] #preview{background:#fff4d6f5;color:#4a3300}
+body[data-mode=day] #pvX{color:#8a5a00!important}
+.city::before{display:none}
+#map.mock{background-color:#0d2433;background-image:linear-gradient(#1b3a4d 2px,transparent 2px),linear-gradient(90deg,#1b3a4d 2px,transparent 2px),linear-gradient(#143043 1px,transparent 1px),linear-gradient(90deg,#143043 1px,transparent 1px);background-size:160px 160px,160px 160px,40px 40px,40px 40px}
+</style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1d2a;--card:rgba(11,29,42,.94);--ink:#eef6fb;--mut:#9fb6c6;--acc:#21c3ff;--ok:#34d27b;--warn:#ffb020;--bad:#ff4d5e;--line:rgba(255,255,255,.07);--water:#0d2433;--shadow:rgba(0,0,0,.35);
+--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+body[data-mode=day]{--bg:#eef3f6;--card:rgba(255,255,255,.96);--ink:#10212c;--mut:#5b7080;--acc:#0a84c6;--ok:#1fae5f;--warn:#b86e00;--bad:#e23345;--line:rgba(0,0,0,.08);--water:#bfdcee;--shadow:rgba(20,40,60,.18)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+.ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#map{position:absolute;inset:0;background:var(--water)}
+#map.leaflet-container{background:var(--water)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.card{background:var(--card);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:16px;box-shadow:0 6px 24px var(--shadow)}
+#top{position:absolute;z-index:1000;top:calc(var(--st) + 10px);left:10px;right:10px;display:grid;gap:8px}
+#search{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 14px}
+#search input{flex:1;background:none;border:0;outline:0;font-size:16px;padding:8px 0}
+#search input::placeholder{color:var(--mut)}
+.ib{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:18px;font-weight:700}
+.ib:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ib.on{background:var(--acc);color:#fff}
+#results{max-height:45vh;overflow:auto;padding:4px 0}
+#results:empty{display:none}
+#results button{display:block;width:100%;text-align:left;padding:12px 14px;border-bottom:1px solid var(--line)}
+#results small{color:var(--mut);display:block}
+#step{display:none;padding:12px 14px;gap:12px;align-items:center}
+#step.show{display:flex}
+#arrow{font-size:34px;width:48px;text-align:center;color:var(--acc)}
+#stepTxt b{display:block;font-size:20px}
+#stepTxt span{color:var(--mut)}
+#alert{display:none;padding:10px 14px;background:rgba(120,20,30,.94);color:#fff;border-left:4px solid var(--bad)}
+#alert.show{display:block}
+#alert b{display:block}
+#side{position:absolute;z-index:1000;right:10px;top:50%;transform:translateY(-50%);display:grid;gap:6px}
+#side #bIn,#side #bOut{font-size:26px;font-weight:400}
+#side #bOut{margin-bottom:8px}
+#keyDlg{position:absolute;inset:0;z-index:1200;background:#0008;display:none;place-items:center;padding:16px}
+#keyDlg.show{display:grid}
+#keyForm{padding:18px;max-width:380px;width:100%;display:grid;gap:10px}
+#keyForm b{font-size:18px}
+#keyForm p{margin:0;color:var(--mut)}
+#keyForm input{font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--mut);background:var(--bg)}
+#keyForm .row{display:flex;gap:8px;justify-content:flex-end}
+#keyForm .row button{height:44px;padding:0 16px;border-radius:12px}
+#legend{position:absolute;z-index:1000;left:10px;top:calc(var(--st) + 74px);padding:6px 10px;font-size:12px;display:none;gap:6px;align-items:center}
+#legend.show{display:flex}
+.ib .ic{display:none}body[data-pref=auto] .ic-auto,body[data-pref=day] .ic-day,body[data-pref=night] .ic-night{display:block}
+#legend span{width:14px;height:5px;border-radius:3px;display:inline-block;margin-left:4px}
+.delay{color:var(--warn);font-weight:600}
+#side .ib{background:var(--card);box-shadow:0 4px 14px var(--shadow)}
+#side .ib.on{background:var(--acc);color:#fff}
+#bottom{position:absolute;z-index:1000;left:10px;right:10px;bottom:calc(var(--sb) + 10px);display:grid;gap:8px}
+#radarBar{display:flex;align-items:center;gap:10px;padding:8px 12px}
+#radarBar input[type=range]{flex:1;accent-color:var(--acc);height:28px}
+#rTime{font-weight:600;min-width:5.5em;text-align:right;font-variant-numeric:tabular-nums}
+#src{font-size:12px;color:var(--mut);padding:0 4px}
+#route{display:none;padding:12px 14px;gap:10px;align-items:center}
+#route.show{display:flex}
+#route .info{flex:1}
+#route .info b{font-size:20px}
+#route .info span{color:var(--mut);display:block}
+.go{background:var(--ok);color:#03210f;font-weight:700;padding:0 20px;height:46px;border-radius:12px}
+.end{background:var(--bad);color:#fff}
+#wx{font-size:13px;color:var(--mut);padding:0 4px}
+#toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 200px);padding:10px 16px;border-radius:12px;background:#000c;color:#fff;display:none}
+.me{width:20px;height:20px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 0 0 8px rgba(33,195,255,.25)}
+.dest{width:22px;height:22px;border-radius:50% 50% 50% 0;background:var(--bad);border:3px solid #fff;transform:rotate(-45deg)}
+.leaflet-control-attribution{font-size:10px;background:rgba(0,0,0,.5)!important;color:#ccc}
+.leaflet-control-attribution a{color:#9fd}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="top">
+  <form id="search" class="card" autocomplete="off">
+    <input id="q" type="search" placeholder="Search a place or address" enterkeyhint="search" aria-label="Search destination">
+    <button class="ib" type="submit" aria-label="Search">⌕</button>
+  </form>
+  <div id="results" class="card"></div>
+  <div id="step" class="card"><div id="arrow">↑</div><div id="stepTxt"><b>—</b><span></span></div></div>
+  <div id="alert" class="card"></div>
+  <div id="preview"><b>Preview mode.</b> This viewer blocks live maps, radar, GPS and search, so you're seeing a built-in map, <b>sample</b> radar (not real weather) and a <b>demo drive</b> from Chicago. Type an Illinois address, town or ZIP (the pin goes to the town center) or long-press the map, then tap Start demo. <button id="pvX" style="float:right;color:#ffd27a;font-weight:600;min-height:28px">Hide</button></div>
+</div>
+
+<div id="side">
+  <button class="ib" id="bIn" aria-label="Zoom in" title="Zoom in">+</button>
+  <button class="ib" id="bOut" aria-label="Zoom out" title="Zoom out">−</button>
+  <button class="ib on" id="bRadar" aria-label="Toggle radar" title="Radar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18.5 5.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></button>
+  <button class="ib" id="bTraffic" aria-label="Toggle traffic" title="Traffic" hidden>🚦</button>
+  <button class="ib" id="bLoc" aria-label="Center on my location" title="My location">➤</button>
+  <button class="ib" id="bVoice" aria-label="Toggle voice guidance" title="Voice">🔈</button>
+  <button class="ib" id="bTheme" aria-label="Day or night mode" title="Day / night mode">
+    <svg class="ic ic-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
+    <svg class="ic ic-day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="ic ic-night" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+  </button>
+</div>
+
+<div id="bottom">
+  <div id="route" class="card">
+    <div class="info"><b id="rSum">—</b><span id="rSub"></span></div>
+    <button class="go" id="bGo">Start</button>
+  </div>
+  <div id="radarBar" class="card">
+    <button class="ib" id="bPlay" aria-label="Play radar loop">▶</button>
+    <input type="range" id="slider" min="0" max="0" value="0" aria-label="Radar time">
+    <span id="rTime">--:--</span>
+  </div>
+  <div id="wx"></div>
+</div>
+<div id="toast"></div>
+
+<div id="keyDlg" role="dialog" aria-modal="true" aria-labelledby="kTitle">
+  <form id="keyForm" class="card">
+    <b id="kTitle">Turn on live traffic</b>
+    <p>Live traffic comes from TomTom. Paste your free TomTom API key (sign up at developer.tomtom.com, no credit card). It's saved only on this phone.</p>
+    <input id="tkey" type="text" placeholder="TomTom API key" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="TomTom API key">
+    <div class="row"><button type="button" id="kCancel">Cancel</button><button type="submit" class="go">Save</button></div>
+  </form>
+</div>
+<div id="legend" class="card"><span style="background:#2fbf5b"></span>Free flow <span style="background:#f5a623"></span>Slow <span style="background:#e0312b"></span>Jam</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const toast = (m, ms = 2500) => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', ms); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- Map ----------
+const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([41.88, -87.63], 9);
+window.radarNav = { map }; // handy for debugging in the browser console
+const bases = [
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }),
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' })
+];
+let baseIdx = 0; bases[0].addTo(map);
+// Feature flags — traffic is built but switched off until we take it on
+const FEATURES = { traffic: false };
+// If map tiles can't load (e.g. inside a sandboxed preview), show a mock grid and a notice
+bases.forEach(b => b.on('tileerror', () => { if (!map._preview) startPreview(); }));
+
+// ---------- Preview mode (built-in map + sample radar, no internet needed) ----------
+const DEMO_START = ['Chicago', 41.8786, -87.6251]; // simulated position in preview
+const CITIES = [['Chicago',41.88,-87.63],['Aurora',41.76,-88.32],['Joliet',41.53,-88.08],['Rockford',42.27,-89.09],['Peoria',40.69,-89.59],['Springfield',39.80,-89.64],['Champaign',40.12,-88.24],['St. Louis',38.63,-90.20],['Milwaukee',43.04,-87.91],['Indianapolis',39.77,-86.16],['Madison',43.07,-89.40]];
+async function startPreview() {
+  map._preview = true; $('preview').classList.add('show');
+  bases.forEach(b => map.removeLayer(b));
+  map.createPane('basemap').style.zIndex = 150; // keep the outline map underneath the radar
+  try {
+    const g = await (await fetch('geo.json')).json();
+    pv.states = L.geoJSON({ type: 'FeatureCollection', features: g.states }, { pane: 'basemap', interactive: false }).addTo(map);
+    pv.counties = L.geoJSON({ type: 'FeatureCollection', features: g.il }, { pane: 'basemap', interactive: false }).addTo(map);
+  } catch (e) { $('map').classList.add('mock'); }
+  // Simulated "you are here" since GPS is blocked in the preview
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  me = L.latLng(DEMO_START[1], DEMO_START[2]);
+  meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map);
+  pv.cities = CITIES.map(([n, la, lo]) => L.circleMarker([la, lo], { radius: 4, color: '#fff', weight: 1, fillColor: '#21c3ff', fillOpacity: 1, interactive: false }).bindTooltip(n, { permanent: true, direction: 'right', className: 'city' }).addTo(map));
+  applyTheme();
+  loadRadar();
+}
+const pv = {};
+// Smooth value noise for the sample radar
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const sm = t => t * t * (3 - 2 * t);
+function noise(x, y) { const xi = Math.floor(x), yi = Math.floor(y), xf = sm(x - xi), yf = sm(y - yi); const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf; }
+const fbm = (x, y) => noise(x, y) * .55 + noise(x * 2.1, y * 2.1) * .3 + noise(x * 4.3, y * 4.3) * .15;
+const RAMP = [[.52, [60, 200, 90]], [.6, [30, 150, 60]], [.67, [240, 220, 40]], [.73, [250, 140, 20]], [.79, [230, 40, 40]], [.86, [200, 40, 200]]];
+function simLayer(k) {
+  const Lr = L.GridLayer.extend({ createTile(c) {
+    const cv = document.createElement('canvas'), N = 64; cv.width = cv.height = N; cv.style.imageRendering = 'auto';
+    const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const ll = map.unproject(L.point(c.x * 256 + x * 4, c.y * 256 + y * 4), c.z);
+      const v = fbm((ll.lng + 95 - k * .12) / 1.6, (ll.lat - 30 + k * .03) / 1.6);
+      let col = null; for (const [t, rgb] of RAMP) if (v > t) col = rgb;
+      if (col) { const i = (y * N + x) * 4; img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 200; }
+    }
+    ctx.putImageData(img, 0, 0); return cv;
+  } });
+  return new Lr({ opacity: 0, zIndex: 400 });
+}
+
+// ---------- Zoom ----------
+// Track the target level so quick repeated taps all count (Leaflet drops taps made mid-animation)
+let zTarget = null;
+const zoomBy = d => {
+  const base = map._animatingZoom && zTarget != null ? zTarget : map.getZoom();
+  zTarget = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), base + d));
+  if (map._animatingZoom) map.once('zoomend', () => map.setZoom(zTarget)); else map.setZoom(zTarget);
+};
+$('bIn').onclick = () => zoomBy(1);
+$('bOut').onclick = () => zoomBy(-1);
+const syncZoom = () => { $('bIn').disabled = map.getZoom() >= map.getMaxZoom(); $('bOut').disabled = map.getZoom() <= map.getMinZoom(); $('bIn').style.opacity = $('bIn').disabled ? .4 : 1; $('bOut').style.opacity = $('bOut').disabled ? .4 : 1; };
+map.setMinZoom(3); map.setMaxZoom(19); map.on('zoomend', syncZoom); syncZoom();
+
+// ---------- Live traffic (TomTom, needs a free API key) ----------
+const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+let tkey = store.get('tomtomKey'), trafficOn = false, trafficLayers = [];
+function buildTraffic() {
+  trafficLayers.forEach(l => map.removeLayer(l));
+  const t = () => Date.now() / 60000 | 0; // bust cache each minute
+  trafficLayers = [
+    L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${encodeURIComponent(tkey)}&thickness=6&t={t}`, { t, maxZoom: 19, maxNativeZoom: 18, zIndex: 450, opacity: .9, attribution: 'Traffic © TomTom' }),
+    L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/incidents/s3/{z}/{x}/{y}.png?key=${encodeURIComponent(tkey)}&t={t}`, { t, maxZoom: 19, maxNativeZoom: 18, zIndex: 460 })
+  ];
+  trafficLayers[0].on('tileerror', () => { if (!buildTraffic.warned) { buildTraffic.warned = true; toast('Traffic failed to load — check your TomTom key', 4000); } });
+}
+function setTraffic(on) {
+  trafficOn = on; $('bTraffic').classList.toggle('on', on); $('legend').classList.toggle('show', on);
+  if (on) { buildTraffic.warned = false; buildTraffic(); trafficLayers.forEach(l => l.addTo(map)); }
+  else trafficLayers.forEach(l => map.removeLayer(l));
+}
+$('bTraffic').onclick = () => { if (trafficOn) return setTraffic(false); if (!tkey) { $('tkey').value = ''; $('keyDlg').classList.add('show'); $('tkey').focus(); return; } setTraffic(true); };
+$('bTraffic').oncontextmenu = e => { e.preventDefault(); $('tkey').value = tkey; $('keyDlg').classList.add('show'); }; // long-press to change key
+$('kCancel').onclick = () => $('keyDlg').classList.remove('show');
+$('keyForm').onsubmit = e => { e.preventDefault(); const k = $('tkey').value.trim(); if (!k) return; tkey = k; store.set('tomtomKey', k); $('keyDlg').classList.remove('show'); setTraffic(true); if (routeData) getRoute(); };
+setInterval(() => { if (trafficOn) trafficLayers.forEach(l => l.redraw()); }, 120000); // refresh every 2 min
+
+// Traffic-aware travel time for the current route
+async function trafficEta() {
+  if (!FEATURES.traffic || !tkey || !me || !dest) return null;
+  try {
+    const r = await fetch(`https://api.tomtom.com/routing/1/calculateRoute/${me.lat},${me.lng}:${dest.ll.lat},${dest.ll.lng}/json?key=${encodeURIComponent(tkey)}&traffic=true&travelMode=car&routeRepresentation=summaryOnly`);
+    const j = await r.json(); return j.routes?.[0]?.summary || null;
+  } catch (e) { return null; }
+}
+
+// ---------- Live radar ----------
+// US: Iowa Environmental Mesonet NEXRAD composite (5-min, full detail).
+// Elsewhere: RainViewer global radar (10-min, detail capped at zoom 7 on the free tier).
+let frames = [], layers = [], idx = 0, playing = null, radarOn = true, source = '';
+const inUS = (lat, lon) => lat > 18 && lat < 72 && lon > -170 && lon < -60;
+
+function clearRadar() { layers.forEach(l => map.removeLayer(l)); layers = []; frames = []; }
+
+function buildIEM() {
+  source = 'NEXRAD via Iowa Environmental Mesonet';
+  const offs = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0];
+  frames = offs.map(m => ({ label: m ? `−${m} min` : 'Now', url: `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913${m ? '-m' + String(m).padStart(2, '0') + 'm' : ''}/{z}/{x}/{y}.png?t=${Date.now() / 300000 | 0}`, opts: { maxZoom: 19, maxNativeZoom: 12 } }));
+}
+async function buildRV() {
+  source = 'Weather data by RainViewer';
+  const r = await fetch('https://api.rainviewer.com/public/weather-maps.json'); const j = await r.json();
+  frames = (j.radar?.past || []).map(f => ({ label: new Date(f.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), url: `${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, opts: { maxZoom: 19, maxNativeZoom: 7 } }));
+}
+async function loadRadar() {
+  const c = map.getCenter();
+  if (map._preview) {
+    if (source === 'sample') return;
+    clearRadar(); source = 'sample';
+    frames = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0].map(m => ({ label: m ? `−${m} min` : 'Now' }));
+    layers = frames.map((_, k) => simLayer(k));
+    if (radarOn) layers.forEach(l => l.addTo(map));
+    $('slider').max = frames.length - 1; show(frames.length - 1);
+    $('wx').textContent = 'Radar: sample data for preview only — not real weather';
+    return;
+  }
+  try {
+    clearRadar();
+    if (inUS(c.lat, c.lng)) buildIEM(); else await buildRV();
+  } catch (e) { toast('Radar unavailable right now'); return; }
+  layers = frames.map(f => L.tileLayer(f.url, { ...f.opts, opacity: 0, zIndex: 400, attribution: source }));
+  if (radarOn) layers.forEach(l => l.addTo(map));
+  $('slider').max = frames.length - 1; show(frames.length - 1);
+  $('wx').innerHTML = source === 'Weather data by RainViewer' ? 'Radar: <a style="color:#9fd" href="https://www.rainviewer.com/">Weather data by RainViewer</a>' : 'Radar: ' + esc(source) + ' · updates every 5 min';
+}
+function show(i) {
+  idx = i; $('slider').value = i;
+  layers.forEach((l, k) => l.setOpacity(radarOn && k === i ? 0.7 : 0));
+  $('rTime').textContent = frames[i]?.label || '--';
+}
+$('slider').oninput = e => { stop(); show(+e.target.value); };
+function stop() { clearInterval(playing); playing = null; $('bPlay').textContent = '▶'; }
+$('bPlay').onclick = () => {
+  if (playing) return stop();
+  $('bPlay').textContent = '❚❚';
+  playing = setInterval(() => show((idx + 1) % frames.length), 600);
+};
+$('bRadar').onclick = () => {
+  radarOn = !radarOn; $('bRadar').classList.toggle('on', radarOn);
+  $('radarBar').style.display = radarOn ? '' : 'none';
+  layers.forEach(l => radarOn ? l.addTo(map) : map.removeLayer(l)); show(idx);
+};
+// Refresh every 5 min, and switch source if you pan between US / rest of world
+setInterval(loadRadar, 300000);
+map.on('moveend', () => { if (map._preview) return; const c = map.getCenter(); if ((source.startsWith('NEXRAD')) !== inUS(c.lat, c.lng)) loadRadar(); });
+
+// ---------- Location ----------
+let me = null, meMarker = null, follow = false, watchId = null;
+function startWatch() {
+  if (!navigator.geolocation) return toast('Location not supported');
+  watchId = navigator.geolocation.watchPosition(p => {
+    me = L.latLng(p.coords.latitude, p.coords.longitude);
+    if (!meMarker) { meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map); map.setView(me, 12); loadRadar(); loadAlerts(); }
+    else meMarker.setLatLng(me);
+    if (follow) map.panTo(me, { animate: true });
+    if (navActive) onNavTick(p.coords.speed);
+  }, e => { if (!map._preview) toast(e.code === 1 ? 'Allow location access to navigate' : 'Location unavailable'); }, { enableHighAccuracy: true, maximumAge: 2000 });
+}
+$('bLoc').onclick = () => { if (!me) return startWatch(); follow = !follow; $('bLoc').classList.toggle('on', follow); if (follow) map.setView(me, Math.max(map.getZoom(), 15)); };
+map.on('dragstart', () => { if (follow && !navActive) { follow = false; $('bLoc').classList.remove('on'); } });
+
+// ---------- Weather alerts (US, National Weather Service) ----------
+async function loadAlerts() {
+  if (!me || !inUS(me.lat, me.lng)) return;
+  try {
+    const r = await fetch(`https://api.weather.gov/alerts/active?point=${me.lat.toFixed(4)},${me.lng.toFixed(4)}`, { headers: { Accept: 'application/geo+json' } });
+    const j = await r.json(); const a = j.features || [];
+    const box = $('alert');
+    if (!a.length) { box.classList.remove('show'); return; }
+    box.innerHTML = a.slice(0, 2).map(f => `<b>⚠ ${esc(f.properties.event)}</b><span>${esc(f.properties.headline || '')}</span>`).join('<br>');
+    box.classList.add('show');
+  } catch (e) {}
+}
+setInterval(loadAlerts, 300000);
+
+// ---------- Search (OpenStreetMap Nominatim) ----------
+$('search').onsubmit = async e => {
+  $('preview').classList.remove('show');
+  e.preventDefault(); const q = $('q').value.trim(); if (!q) return;
+  $('q').blur();
+  if (map._preview) { // offline search: Illinois towns and ZIP codes
+    const hits = await offlineSearch(q);
+    $('results').innerHTML = hits.length ? hits.map((h, i) => `<button data-i="${i}">${esc(h.label)}<small>${esc(h.note)}</small></button>`).join('')
+      : `<button disabled>No Illinois town or ZIP code found in “${esc(q)}”. In this preview, include the town or ZIP (e.g. “123 Main St, Naperville” or “60540”), or long-press the map to drop a pin.</button>`;
+    $('results').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => { $('results').innerHTML = ''; const h = hits[b.dataset.i]; pickDest(L.latLng(h.lat, h.lng), h.name); });
+    return;
+  }
+  const c = me || map.getCenter();
+  const vb = [c.lng - 1, c.lat + 1, c.lng + 1, c.lat - 1].join(',');
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&viewbox=${vb}&q=${encodeURIComponent(q)}`);
+    const j = await r.json();
+    $('results').innerHTML = j.length ? j.map((p, i) => `<button data-i="${i}">${esc(p.name || p.display_name.split(',')[0])}<small>${esc(p.display_name)}</small></button>`).join('') : '<button disabled>No results</button>';
+    $('results').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => { $('results').innerHTML = ''; pickDest(L.latLng(+j[b.dataset.i].lat, +j[b.dataset.i].lon), j[b.dataset.i].name || $('q').value); });
+  } catch (err) { toast('Search failed — check connection'); }
+};
+map.on('contextmenu', e => pickDest(e.latlng, 'Dropped pin')); // long-press on phones
+
+// ---------- Routing (OSRM) ----------
+let dest = null, destMarker = null, routeLine = null, steps = [], stepIdx = 0, navActive = false, routeData = null;
+async function pickDest(ll, name) {
+  if (me && me.distanceTo(ll) < 1500) return toast('That’s where you already are — pick somewhere farther away');
+  dest = { ll, name };
+  if (destMarker) map.removeLayer(destMarker);
+  destMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="dest"></div>', iconSize: [22, 22], iconAnchor: [11, 22] }) }).addTo(map);
+  if (!me) { toast('Getting your location…'); startWatch(); const t0 = Date.now(); while (!me && Date.now() - t0 < 10000) await new Promise(r => setTimeout(r, 300)); if (!me) return map.setView(ll, 13); }
+  await getRoute();
+}
+async function getRoute() {
+  try {
+    if (map._preview) routeData = simRoute(me, dest.ll);
+    else {
+      const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${me.lng},${me.lat};${dest.ll.lng},${dest.ll.lat}?overview=full&geometries=geojson&steps=true`);
+      const j = await r.json(); if (!j.routes?.length) throw 0;
+      routeData = j.routes[0];
+    }
+    if (routeLine) map.removeLayer(routeLine);
+    routeLine = L.geoJSON(routeData.geometry, { style: { color: night === false ? '#0a84c6' : '#21c3ff', weight: 7, opacity: .9 } }).addTo(map);
+    steps = routeData.legs[0].steps; stepIdx = 0;
+    $('rSum').textContent = fmtTime(routeData.duration) + ' · ' + fmtDist(routeData.distance);
+    $('rSub').textContent = (map._preview ? 'Demo route ' : '') + 'to ' + dest.name + rainNote();
+    $('bGo').textContent = map._preview ? 'Start demo' : 'Start';
+    $('route').classList.add('show');
+    trafficEta().then(s => {
+      if (!s) return;
+      $('rSum').textContent = fmtTime(s.travelTimeInSeconds) + ' · ' + fmtDist(s.lengthInMeters);
+      const d = Math.round((s.trafficDelayInSeconds || 0) / 60);
+      $('rSub').innerHTML = (d ? `<span class="delay">+${d} min traffic</span> · ` : 'Light traffic · ') + 'to ' + esc(dest.name) + esc(rainNote());
+    });
+    if (!navActive) map.fitBounds(routeLine.getBounds(), { padding: [60, 60] });
+  } catch (e) { toast('Could not find a driving route'); }
+}
+// ---------- Offline place search (preview only) ----------
+// Matches a ZIP code or an Illinois town name anywhere in what was typed, so a full
+// street address resolves to its town. Exact street-level search works in the live app.
+let gaz = null;
+async function loadGaz() {
+  if (gaz) return gaz;
+  const d = await (await fetch('places.json')).json();
+  const byName = new Map();
+  d.places.forEach(([n, la, lo]) => byName.set(n.toLowerCase(), { name: n, lat: la, lng: lo }));
+  for (const [z, [la, lo, city]] of Object.entries(d.zips)) if (!byName.has(city.toLowerCase())) byName.set(city.toLowerCase(), { name: city, lat: la, lng: lo });
+  CITIES.forEach(([n, la, lo]) => { if (!byName.has(n.toLowerCase())) byName.set(n.toLowerCase(), { name: n, lat: la, lng: lo }); });
+  return gaz = { byName, zips: d.zips, names: [...byName.keys()].sort((a, b) => b.length - a.length) };
+}
+async function offlineSearch(q) {
+  let g; try { g = await loadGaz(); } catch (e) { return []; }
+  const out = [], seen = new Set(), text = ' ' + q.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  const add = (p, note) => { if (seen.has(p.name) || out.length >= 6) return; seen.add(p.name); out.push({ ...p, label: p.label || p.name + ', IL', note }); };
+  for (const z of q.match(/\b\d{5}\b/g) || []) { const e = g.zips[z]; if (e) add({ name: e[2] + ' ' + z, label: `${e[2]}, IL ${z}`, lat: e[0], lng: e[1] }, 'ZIP code · demo pin at ZIP center'); }
+  let rest = text;
+  for (const n of g.names) if (rest.includes(' ' + n + ' ')) { add(g.byName.get(n), (text.trim() === n ? 'Illinois town' : 'Town found in your address') + ' · demo pin at town center'); rest = rest.replace(' ' + n + ' ', ' '); }
+  if (!out.length) { const t = q.toLowerCase().trim(); for (const n of g.names.slice().sort()) if (n.startsWith(t)) add(g.byName.get(n), 'Illinois town · demo pin at town center'); }
+  return out;
+}
+
+// ---------- Demo drive (preview only) ----------
+// Builds a sample route with real turns between two points, then "drives" it so the
+// turn banner, voice prompts, countdowns and arrival can be tested without GPS.
+const DEMO_ROADS = ['W Jackson Blvd', 'S Western Ave', 'W Ogden Ave', 'Lake St', 'N Main St', 'Route 31'];
+const DEMO_SPEED = 22; // m/s used for travel-time estimates (~50 mph)
+let demo = null;
+function simRoute(a, b) {
+  const dLat = b.lat - a.lat, dLng = b.lng - a.lng;
+  const corners = [[a.lat, a.lng], [a.lat, a.lng + dLng * .35], [a.lat + dLat * .6, a.lng + dLng * .35], [a.lat + dLat * .6, a.lng + dLng * .8], [b.lat, a.lng + dLng * .8], [b.lat, b.lng]]
+    .map(c => L.latLng(c[0], c[1]))
+    .filter((p, i, arr) => i === 0 || i === arr.length - 1 || p.distanceTo(arr[i - 1]) > 80);
+  const coords = [], steps = []; let total = 0;
+  for (let k = 0; k < corners.length - 1; k++) {
+    const p = corners[k], q = corners[k + 1], len = p.distanceTo(q), n = Math.max(1, Math.round(len / 200));
+    let mod = 'straight';
+    if (k > 0) {
+      const o = corners[k - 1], v1 = [p.lng - o.lng, p.lat - o.lat], v2 = [q.lng - p.lng, q.lat - p.lat], cr = v1[0] * v2[1] - v1[1] * v2[0];
+      mod = Math.abs(cr) < 1e-9 ? 'straight' : cr > 0 ? 'left' : 'right';
+    }
+    steps.push({ name: DEMO_ROADS[k % DEMO_ROADS.length], _at: total, maneuver: { type: k ? 'turn' : 'depart', modifier: mod, location: [p.lng, p.lat] } });
+    for (let i = 0; i < n; i++) coords.push([p.lng + (q.lng - p.lng) * i / n, p.lat + (q.lat - p.lat) * i / n]);
+    total += len;
+  }
+  coords.push([b.lng, b.lat]);
+  steps.push({ name: '', _at: total, maneuver: { type: 'arrive', location: [b.lng, b.lat] } });
+  return { geometry: { type: 'LineString', coordinates: coords }, distance: total, duration: total / DEMO_SPEED, legs: [{ steps }] };
+}
+function startDemo() {
+  const pts = routeData.geometry.coordinates.map(c => L.latLng(c[1], c[0]));
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i - 1].distanceTo(pts[i]));
+  const total = cum[cum.length - 1], ms = 75000, t0 = Date.now(); // whole drive plays in about 75 s
+  const warnAt = Math.max(400, total * .05);
+  demo = { t: setInterval(() => {
+    const along = Math.min(total, (Date.now() - t0) / ms * total);
+    let i = 1; while (i < cum.length - 1 && cum[i] < along) i++;
+    const f = (along - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
+    me = L.latLng(pts[i - 1].lat + (pts[i].lat - pts[i - 1].lat) * f, pts[i - 1].lng + (pts[i].lng - pts[i - 1].lng) * f);
+    meMarker.setLatLng(me); if (follow) map.panTo(me, { animate: false });
+    const next = steps[Math.min(stepIdx + 1, steps.length - 1)], rem = next._at - along;
+    if (rem <= 0 && stepIdx < steps.length - 2) { stepIdx++; renderStep(); speak(stepText(steps[stepIdx + 1])); }
+    else if (rem < warnAt && !next._warned && next.maneuver.type !== 'arrive') { next._warned = true; speak('In ' + fmtDist(rem) + ', ' + stepText(next)); }
+    $('stepTxt').querySelector('span').textContent = 'in ' + fmtDist(Math.max(0, rem));
+    $('rSum').textContent = fmtTime((total - along) / DEMO_SPEED) + ' · ' + fmtDist(total - along);
+    if (along >= total) { speak('You have arrived'); toast('You have arrived at ' + dest.name); endNav(); }
+  }, 100) };
+}
+
+// Flags the route summary when an NWS alert is active at your location
+function rainNote() { return $('alert').classList.contains('show') ? ' · ⚠ weather alert active' : ''; }
+
+$('bGo').onclick = () => {
+  if (navActive) return endNav();
+  navActive = true; follow = true; $('bLoc').classList.add('on');
+  $('bGo').textContent = 'End'; $('bGo').classList.add('end');
+  $('step').classList.add('show'); $('preview').classList.remove('show'); $('results').innerHTML = ''; renderStep(); speak(stepText(steps[0]));
+  if (map._preview) { map.setView(me, 12); startDemo(); } else map.setView(me, 17);
+};
+function endNav() {
+  if (demo) { clearInterval(demo.t); demo = null; }
+  navActive = false; $('step').classList.remove('show'); $('route').classList.remove('show');
+  $('bGo').textContent = 'Start'; $('bGo').classList.remove('end');
+  [routeLine, destMarker].forEach(l => l && map.removeLayer(l)); routeLine = destMarker = null; steps = [];
+}
+function onNavTick() {
+  if (!steps.length) return;
+  const s = steps[Math.min(stepIdx + 1, steps.length - 1)];
+  const next = L.latLng(s.maneuver.location[1], s.maneuver.location[0]);
+  const d = me.distanceTo(next);
+  if (d < 25 && stepIdx < steps.length - 1) { stepIdx++; renderStep(); speak(stepText(steps[stepIdx + 1] || steps[stepIdx])); }
+  else if (d < 200 && !s._warned) { s._warned = true; speak('In ' + fmtDist(d) + ', ' + stepText(s)); }
+  $('stepTxt').querySelector('span').textContent = 'in ' + fmtDist(d);
+  // Off-route check: if far from the route line, reroute
+  const nearest = Math.min(...routeData.geometry.coordinates.filter((_, i) => i % 5 === 0).map(c => me.distanceTo([c[1], c[0]])));
+  if (nearest > 80 && !onNavTick.rr) { onNavTick.rr = true; toast('Rerouting…'); getRoute().finally(() => setTimeout(() => onNavTick.rr = false, 8000)); }
+  if (me.distanceTo(dest.ll) < 30) { speak('You have arrived'); toast('You have arrived'); endNav(); }
+}
+function renderStep() {
+  const s = steps[stepIdx + 1] || steps[stepIdx];
+  $('arrow').textContent = arrowFor(s.maneuver);
+  $('stepTxt').querySelector('b').textContent = stepText(s);
+}
+const arrowFor = m => m.type === 'arrive' ? '⚑' : ({ left: '←', 'sharp left': '↰', 'slight left': '↖', right: '→', 'sharp right': '↱', 'slight right': '↗', uturn: '↶', straight: '↑' }[m.modifier] || '↑');
+function stepText(s) {
+  const m = s.maneuver, road = s.name || s.ref || '';
+  if (m.type === 'arrive') return 'Arrive at destination';
+  if (m.type === 'depart') return 'Head out' + (road ? ' on ' + road : '');
+  if (m.type === 'roundabout' || m.type === 'rotary') return `At the roundabout, take exit ${m.exit || ''}` + (road ? ' onto ' + road : '');
+  const verb = m.type === 'merge' ? 'Merge' : m.type === 'on ramp' ? 'Take the ramp' : m.type === 'off ramp' ? 'Take the exit' : m.type === 'fork' ? 'Keep' : 'Turn';
+  const dir = m.modifier && m.modifier !== 'straight' ? ' ' + m.modifier : m.modifier === 'straight' ? ' straight' : '';
+  return (verb === 'Turn' && m.modifier === 'straight' ? 'Continue straight' : verb + dir) + (road ? ' onto ' + road : '');
+}
+const fmtDist = m => { const mi = m / 1609.34; return mi < 0.2 ? Math.round(m * 3.281 / 50) * 50 + ' ft' : (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi'; };
+const fmtTime = s => { const h = s / 3600 | 0, m = Math.round(s % 3600 / 60); return h ? `${h} h ${m} min` : `${m} min`; };
+
+// ---------- Voice ----------
+let voice = false;
+$('bVoice').onclick = () => { voice = !voice; $('bVoice').classList.toggle('on', voice); $('bVoice').textContent = voice ? '🔊' : '🔈'; if (voice) speak('Voice guidance on'); };
+function speak(t) { if (!voice || !('speechSynthesis' in window)) return; speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(t)); }
+
+// Keep the screen awake while navigating (where supported)
+document.addEventListener('click', async () => { try { if (navActive && navigator.wakeLock && !document.wakeLock) document.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} });
+
+$('pvX').onclick = () => $('preview').classList.remove('show');
+
+// ---------- Day / night mode ----------
+// Auto switches at sunset and sunrise for where you are (or where the map is).
+const MODES = ['auto', 'day', 'night'], MODE_NAMES = { auto: 'Auto — switches at sunrise and sunset', day: 'Day mode', night: 'Night mode' };
+let pref = MODES.includes(store.get('mode')) ? store.get('mode') : 'auto', night = null;
+function sunAltitude(date, lat, lng) { // degrees above the horizon
+  const rad = Math.PI / 180, d = date / 86400000 - 10957.5; // days since J2000
+  const g = (357.529 + 0.98560028 * d) * rad, q = 280.459 + 0.98564736 * d;
+  const Lm = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad, e = (23.439 - 0.00000036 * d) * rad;
+  const dec = Math.asin(Math.sin(e) * Math.sin(Lm)), ra = Math.atan2(Math.cos(e) * Math.sin(Lm), Math.cos(Lm));
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24, ha = (gmst * 15 + lng) * rad - ra;
+  return Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha)) / rad;
+}
+function isNight() {
+  if (pref !== 'auto') return pref === 'night';
+  const p = me || map.getCenter(); return sunAltitude(Date.now(), p.lat, p.lng) < -0.833;
+}
+function applyTheme() {
+  const n = isNight(); document.body.dataset.pref = pref;
+  if (n === night && !applyTheme.force) return; night = n; applyTheme.force = false;
+  document.body.dataset.mode = n ? 'night' : 'day';
+  document.querySelector('meta[name=theme-color]').content = n ? '#0b1d2a' : '#eef3f6';
+  if (!map._preview) { bases.forEach(b => map.removeLayer(b)); bases[n ? 0 : 1].addTo(map).bringToBack(); }
+  if (pv.states) {
+    pv.states.setStyle(n ? { color: '#4f86a6', weight: 1.5, fillColor: '#123447', fillOpacity: 1 } : { color: '#8fb3c7', weight: 1.5, fillColor: '#f4f1ea', fillOpacity: 1 });
+    pv.counties.setStyle(n ? { color: '#2b5870', weight: .7, fill: false } : { color: '#d3cfc4', weight: .8, fill: false });
+    pv.cities.forEach(c => c.setStyle({ fillColor: n ? '#21c3ff' : '#0a84c6', color: n ? '#fff' : '#fff' }));
+  }
+  if (routeLine) routeLine.setStyle({ color: n ? '#21c3ff' : '#0a84c6' });
+}
+$('bTheme').onclick = () => {
+  pref = MODES[(MODES.indexOf(pref) + 1) % MODES.length]; store.set('mode', pref);
+  applyTheme.force = true; applyTheme(); toast(MODE_NAMES[pref]);
+};
+setInterval(applyTheme, 60000);
+applyTheme.force = true; applyTheme();
+
+loadRadar();
+startWatch();
+}
+</script>
+</body>
+</html>
