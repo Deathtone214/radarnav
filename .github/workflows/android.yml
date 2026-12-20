@@ -1,0 +1,66 @@
+name: Android app
+
+on:
+  push:
+    branches: [main, android-auto]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Signing key
+        env:
+          KS: ${{ secrets.RN_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/radarnav.jks"
+            echo "RN_KEYSTORE=$RUNNER_TEMP/radarnav.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No RN_KEYSTORE_B64 secret: using the built-in sideload key"
+          fi
+
+      - name: Build APK
+        working-directory: android
+        env:
+          RN_KEYSTORE_PASS: ${{ secrets.RN_KEYSTORE_PASS }}
+          RN_KEY_ALIAS: ${{ secrets.RN_KEY_ALIAS }}
+          RN_KEY_PASS: ${{ secrets.RN_KEY_PASS }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk RadarNav.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RadarNav-apk
+          path: RadarNav.apk
+
+      - name: Publish download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest RadarNav.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "RadarNav for Android, build ${{ github.run_number }}" \
+            --notes "Latest RadarNav Android app (phone + Android Auto), built from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Download RadarNav.apk on your phone to install or update."

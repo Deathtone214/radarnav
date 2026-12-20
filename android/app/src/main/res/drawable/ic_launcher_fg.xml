@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- radar rings -->
+    <path android:strokeColor="#3FB8FF" android:strokeWidth="3" android:fillColor="#00000000"
+        android:pathData="M54,24a30,30 0 1,1 0,60a30,30 0 1,1 0,-60z" />
+    <path android:strokeColor="#3FB8FF" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M54,38a16,16 0 1,1 0,32a16,16 0 1,1 0,-32z" />
+    <!-- storm blob -->
+    <path android:fillColor="#7CD34A"
+        android:pathData="M60,34c6,-2 14,3 13,10c5,2 5,10 -1,11c-4,4 -11,2 -13,-2c-6,0 -8,-7 -3,-10c-2,-5 0,-8 4,-9z" />
+    <path android:fillColor="#F4C430"
+        android:pathData="M63,41c3,-1 6,2 5,5c2,2 0,5 -3,4c-3,1 -5,-2 -4,-4c-1,-2 0,-4 2,-5z" />
+    <!-- nav arrow -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M54,46L42,76L54,69L66,76Z" />
+</vector>
