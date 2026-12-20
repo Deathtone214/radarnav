@@ -159,11 +159,48 @@ button{cursor:pointer;border:0;background:none}
 .rrow{display:flex;gap:8px}
 .rd.off{background:var(--line);color:var(--ink)}
 .pane a{color:var(--acc)}
+/* Driver's view (build n): tilted, heading-up map + overview inset with radar */
+#mapWrap{position:absolute;inset:0;overflow:hidden}
+#mapWrap.drive{perspective:1000px;perspective-origin:50% 72%}
+#mapWrap.drive #map{inset:auto;width:3000px;height:3000px;left:calc(50% - 1500px);top:calc(72% - 1500px);transform:rotateX(45deg) rotateZ(var(--rot,0deg));transition:transform .6s linear}
+#mapWrap.drive .me{display:none}
+#sky{position:absolute;left:0;right:0;top:0;height:26%;background:linear-gradient(var(--bg) 0,var(--bg) 25%,transparent);pointer-events:none;display:none}
+#car{position:absolute;z-index:500;left:50%;top:72%;width:56px;height:56px;margin:-28px 0 0 -28px;padding:6px;display:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
+#car svg,.veh svg,#vehList svg{width:100%;height:100%;display:block}
+.veh{width:40px;height:40px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));transition:transform .6s linear}
+#vehDlg{position:absolute;inset:0;z-index:1200;background:#0008;display:none;place-items:center;padding:16px}
+#vehDlg.show{display:grid}
+#vehForm{padding:18px;max-width:380px;width:100%;display:grid;gap:12px}
+#vehForm b{font-size:18px}
+#vehList{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#vehList button{display:grid;justify-items:center;gap:4px;padding:10px 4px;border-radius:12px;background:var(--line);min-height:88px;font-size:13px;font-weight:600}
+#vehList button span{width:44px;height:44px}
+#vehList button[aria-pressed=true]{outline:3px solid var(--acc);background:rgba(33,195,255,.15)}
+#vehForm .row{display:flex;justify-content:flex-end}
+#vehForm .row button{height:44px;padding:0 18px;border-radius:12px;background:var(--line);font-weight:600}
+body.drive #sky,body.drive #car{display:block}
+body.drive #radarBar,body.drive #rLeg,body.drive #wx,body.drive #bLoc,body.drive #bTheme,body.drive #bRadar{display:none!important}
+body.drive #side{right:auto;left:10px;top:auto;bottom:calc(var(--sb) + 165px);transform:none;gap:6px}
+body.drive #side #bOut{margin-bottom:0}
+#miniBox{justify-self:end;width:150px;height:150px;position:relative;overflow:hidden;padding:0;border:2px solid var(--line);transition:width .2s,height .2s}
+#miniBox.big{width:min(64vw,270px);height:min(64vw,270px)}
+#mini{position:absolute;inset:0;background:var(--water)}
+#miniCap{position:absolute;z-index:500;left:0;right:0;bottom:0;padding:3px 8px;font-size:11px;font-weight:600;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;pointer-events:none}
+.mme{width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid #fff}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div id="map"></div>
+<div id="mapWrap"><div id="map"></div></div>
+<div id="sky"></div>
+<button id="car" type="button" aria-label="Your vehicle. Tap to choose its icon" title="Choose your vehicle icon"></button>
+<div id="vehDlg" role="dialog" aria-modal="true" aria-labelledby="vehTitle">
+  <div id="vehForm" class="card">
+    <b id="vehTitle">Choose your vehicle icon</b>
+    <div id="vehList" role="group" aria-label="Vehicle icons"></div>
+    <div class="row"><button type="button" id="vehClose">Done</button></div>
+  </div>
+</div>
 
 <div id="top">
   <form id="search" class="card" autocomplete="off">
@@ -173,6 +210,7 @@ button{cursor:pointer;border:0;background:none}
   <div id="results" class="card" role="listbox" aria-label="Suggested places"></div>
   <div id="step" class="card"><div id="arrow">↑</div><div id="stepTxt"><b>—</b><span></span></div><button class="x" id="bStop" type="button" aria-label="Cancel navigation" title="Cancel navigation">✕</button></div>
   <div id="alert" class="card" role="button" tabindex="0"></div>
+  <div id="miniBox" class="card" hidden role="button" tabindex="0" aria-label="Overview map with weather radar. Tap to enlarge"><div id="mini"></div><div id="miniCap">Radar · Now</div></div>
   <div id="preview"><b>Preview mode.</b> This viewer blocks live maps, radar, GPS and search, so you're seeing a built-in map, <b>sample</b> radar (not real weather) and a <b>demo drive</b> from Chicago. Start typing an Illinois town or ZIP and pick a suggestion (the pin goes to the town center) or long-press the map, then tap Start demo. <button id="pvX" style="float:right;color:#ffd27a;font-weight:600;min-height:28px">Hide</button></div>
 </div>
 
@@ -183,6 +221,7 @@ button{cursor:pointer;border:0;background:none}
   <button class="ib" id="bTraffic" aria-label="Toggle traffic" title="Traffic" hidden>🚦</button>
   <button class="ib" id="bLoc" aria-label="Center on my location" title="My location">➤</button>
   <button class="ib" id="bVoice" aria-label="Toggle voice guidance" title="Voice">🔈</button>
+  <button class="ib" id="bDrive" aria-label="Driver's view" title="Driver's view"><svg viewBox="0 0 24 24"><path d="M9 3 4 21M15 3l5 18M12 4v2M12 10v3M12 17v3"/></svg></button>
   <button class="ib" id="bRadio" aria-label="Radio, weather alerts and Zello" title="Radio">📻</button>
   <button class="ib" id="bTheme" aria-label="Day or night mode" title="Day / night mode">
     <svg class="ic ic-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
@@ -205,7 +244,7 @@ button{cursor:pointer;border:0;background:none}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20m</div>
+  <div id="ver">RadarNav · build 2026-12-20o</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -285,10 +324,11 @@ const DEMO_START = ['Chicago', 41.8786, -87.6251]; // simulated position in prev
 const CITIES = [['Chicago',41.88,-87.63],['Aurora',41.76,-88.32],['Joliet',41.53,-88.08],['Rockford',42.27,-89.09],['Peoria',40.69,-89.59],['Springfield',39.80,-89.64],['Champaign',40.12,-88.24],['St. Louis',38.63,-90.20],['Milwaukee',43.04,-87.91],['Indianapolis',39.77,-86.16],['Madison',43.07,-89.40]];
 async function startPreview() {
   map._preview = true; $('preview').classList.add('show');
+  if (mini) { mini.remove(); mini = miniR = null; }
   bases.forEach(b => map.removeLayer(b));
   map.createPane('basemap').style.zIndex = 150; // keep the outline map underneath the radar
   try {
-    const g = await (await fetch('geo.json')).json();
+    const g = pv.geo = await (await fetch('geo.json')).json();
     pv.states = L.geoJSON({ type: 'FeatureCollection', features: g.states }, { pane: 'basemap', interactive: false }).addTo(map);
     pv.counties = L.geoJSON({ type: 'FeatureCollection', features: g.il }, { pane: 'basemap', interactive: false }).addTo(map);
   } catch (e) { $('map').classList.add('mock'); }
@@ -393,7 +433,7 @@ async function loadRadar() {
     clearRadar(); source = 'sample';
     frames = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0].map(m => ({ label: m ? `−${m} min` : 'Now' }));
     layers = frames.map((_, k) => simLayer(k));
-    if (radarOn) layers.forEach(l => l.addTo(map));
+    if (radarOn && !drive) layers.forEach(l => l.addTo(map));
     $('slider').max = frames.length - 1; show(frames.length - 1);
     $('wx').textContent = 'Radar: sample data for preview only — not real weather';
     renderLegend();
@@ -404,14 +444,19 @@ async function loadRadar() {
     if (inUS(c.lat, c.lng)) buildIEM(); else await buildRV();
   } catch (e) { toast('Radar unavailable right now'); return; }
   layers = frames.map(f => L.tileLayer(f.url, { ...f.opts, opacity: 0, zIndex: 400, attribution: source }));
-  if (radarOn) layers.forEach(l => l.addTo(map));
+  if (radarOn && !drive) layers.forEach(l => l.addTo(map));
   $('slider').max = frames.length - 1; show(frames.length - 1); renderLegend();
   $('wx').innerHTML = source === 'Weather data by RainViewer' ? 'Radar: <a style="color:#9fd" href="https://www.rainviewer.com/">Weather data by RainViewer</a>' : 'Radar: ' + esc(source) + ' · updates every 5 min';
 }
 function show(i) {
   idx = i; $('slider').value = i;
-  layers.forEach((l, k) => l.setOpacity(radarOn && k === i ? 0.7 : 0));
+  layers.forEach((l, k) => {
+    const on = radarOn && k === i;
+    if (drive) { if (on && !map.hasLayer(l)) l.addTo(map); else if (!on && map.hasLayer(l)) map.removeLayer(l); } // driver's view loads only the shown frame
+    l.setOpacity(on ? (drive ? 0.55 : 0.7) : 0);
+  });
   $('rTime').textContent = frames[i]?.label || '--';
+  miniRadar();
 }
 $('slider').oninput = e => { stop(); show(+e.target.value); };
 function stop() { clearInterval(playing); playing = null; $('bPlay').textContent = '▶'; }
@@ -423,7 +468,7 @@ $('bPlay').onclick = () => {
 $('bRadar').onclick = () => {
   radarOn = !radarOn; $('bRadar').classList.toggle('on', radarOn);
   $('radarBar').style.display = $('rLeg').style.display = radarOn ? '' : 'none';
-  layers.forEach(l => radarOn ? l.addTo(map) : map.removeLayer(l)); show(idx);
+  layers.forEach(l => radarOn && !drive ? l.addTo(map) : map.removeLayer(l)); show(idx);
 };
 
 // ---------- Radar color legend ----------
@@ -457,6 +502,7 @@ function startWatch() {
     if (!meMarker) { meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map); map.setView(me, 12); loadRadar(); loadAlerts(); }
     else meMarker.setLatLng(me);
     if (alertAt && Date.now() - alertT > 60000 && me.distanceTo(alertAt) > 5000) loadAlerts(); // moved 5 km: check alerts for the new spot
+    if (drive || navActive) gpsHeading(p.coords);
     if (follow) map.panTo(me, { animate: true });
     if (navActive) onNavTick(p.coords.speed);
   }, e => { if (!map._preview) toast(e.code === 1 ? 'Allow location access to navigate' : 'Location unavailable'); }, { enableHighAccuracy: true, maximumAge: 2000 });
@@ -732,7 +778,7 @@ $('search').onsubmit = async e => {
     else toast('Search failed — check connection');
   }
 };
-map.on('contextmenu', e => pickDest(e.latlng, 'Dropped pin')); // long-press on phones
+map.on('contextmenu', e => drive || pickDest(e.latlng, 'Dropped pin')); // long-press on phones
 
 // ---------- Routing (OSRM) ----------
 let dest = null, destMarker = null, routeLine = null, steps = [], stepIdx = 0, navActive = false, routeData = null;
@@ -832,6 +878,7 @@ function startDemo() {
     const f = (along - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
     me = L.latLng(pts[i - 1].lat + (pts[i].lat - pts[i - 1].lat) * f, pts[i - 1].lng + (pts[i].lng - pts[i - 1].lng) * f);
     meMarker.setLatLng(me); if (follow) map.panTo(me, { animate: false });
+    setHeading(brg(pts[i - 1], pts[i])); if (drive) miniSync();
     const next = steps[Math.min(stepIdx + 1, steps.length - 1)], rem = next._at - along;
     if (rem <= 0 && stepIdx < steps.length - 2) { stepIdx++; renderStep(); speak(stepText(steps[stepIdx + 1])); }
     else if (rem < warnAt && !next._warned && next.maneuver.type !== 'arrive') { next._warned = true; speak('In ' + fmtDist(rem) + ', ' + stepText(next)); }
@@ -850,6 +897,9 @@ $('bGo').onclick = () => {
   $('bGo').textContent = 'End'; $('bGo').classList.add('end');
   $('step').classList.add('show'); $('preview').classList.remove('show'); closeResults(); renderStep(); speak(stepText(steps[0]));
   if (map._preview) { map.setView(me, 12); startDemo(); } else map.setView(me, 17);
+  if (drivePref) setDrive(true);
+  meIcon();
+  if (!store.get('vehTip')) { store.set('vehTip', '1'); setTimeout(() => toast('Tip: tap your vehicle to change its icon', 4000), 1500); }
 };
 function cancelRoute() {
   const was = navActive; endNav(); dest = null; routeData = null;
@@ -862,6 +912,8 @@ $('bStop').onclick = cancelRoute;
 function endNav() {
   if (demo) { clearInterval(demo.t); demo = null; }
   navActive = false; $('step').classList.remove('show'); $('route').classList.remove('show');
+  if (drive) setDrive(false);
+  meIcon();
   $('bGo').textContent = 'Start'; $('bGo').classList.remove('end');
   [routeLine, destMarker].forEach(l => l && map.removeLayer(l)); routeLine = destMarker = null; steps = [];
 }
@@ -895,6 +947,113 @@ function stepText(s) {
 }
 const fmtDist = m => { const mi = m / 1609.34; return mi < 0.2 ? Math.round(m * 3.281 / 50) * 50 + ' ft' : (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi'; };
 const fmtTime = s => { const h = s / 3600 | 0, m = Math.round(s % 3600 / 60); return h ? `${h} h ${m} min` : `${m} min`; };
+
+// ---------- Driver's view (tilted, heading-up) + overview inset ----------
+// The Leaflet map is made big and tilted with CSS 3D, rotated so your heading points up.
+// Map gestures are off in this view (they'd go the wrong way); use + and − to zoom.
+let drive = false, driveRot = 0, lastHP = null, mini = null, miniR = null, miniMe = null, miniLine = null, miniDest = null, miniT = 0;
+let drivePref = store.get('driveView') !== '0'; // on by default for navigation
+const brg = (a, b) => { const r = Math.PI / 180, dl = (b.lng - a.lng) * r, y = Math.sin(dl) * Math.cos(b.lat * r), x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos(dl); return (Math.atan2(y, x) / r + 360) % 360; };
+function setHeading(h) {
+  const d = ((h - driveRot) % 360 + 540) % 360 - 180; if (Math.abs(d) < 1) return; // turn the short way round
+  driveRot += d; if (drive) $('map').style.setProperty('--rot', -driveRot + 'deg');
+  const v = meMarker?.getElement()?.querySelector('.veh'); if (v) v.style.transform = `rotate(${driveRot}deg)`;
+}
+function gpsHeading(c) {
+  if (c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.5) setHeading(c.heading);
+  else if (lastHP && lastHP.distanceTo(me) > 10) setHeading(brg(lastHP, me));
+  if (!lastHP || lastHP.distanceTo(me) > 10) lastHP = me;
+  miniSync();
+}
+const MAP_GESTURES = ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'];
+function setDrive(on) {
+  if (on && !me) return toast('Waiting for your location…');
+  drive = on; document.body.classList.toggle('drive', on); $('mapWrap').classList.toggle('drive', on);
+  $('bDrive').classList.toggle('on', on); $('miniBox').hidden = !on;
+  MAP_GESTURES.forEach(g => map[g] && (on ? map[g].disable() : map[g].enable()));
+  if (on) {
+    follow = true; $('bLoc').classList.add('on'); stop();
+    // first heading: toward the route ahead, else keep the last one
+    const c = routeData?.geometry.coordinates.map(p => L.latLng(p[1], p[0])).find(p => p.distanceTo(me) > 30);
+    if (c) setHeading(brg(me, c));
+    $('map').style.setProperty('--rot', -driveRot + 'deg');
+  } else $('map').style.setProperty('--rot', '0deg');
+  meIcon();
+  const z = map.getZoom(); map.invalidateSize({ pan: false }); map.setView(me || map.getCenter(), z, { animate: false });
+  if (radarOn) { if (!on) layers.forEach(l => map.hasLayer(l) || l.addTo(map)); show(on ? frames.length - 1 : idx); }
+  if (on) { ensureMini(); setTimeout(() => { mini.invalidateSize(); miniSync(true); }, 50); }
+}
+$('bDrive').onclick = () => { const on = !drive; if (on && !me) return toast('Waiting for your location…'); drivePref = on; store.set('driveView', on ? '1' : '0'); setDrive(on); toast(on ? "Driver's view on" : 'Map view'); };
+function ensureMini() {
+  if (mini) return;
+  mini = L.map('mini', { zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false }).setView(me || map.getCenter(), 8);
+  mini.createPane('street').style.zIndex = 150;
+  if (map._preview) {
+    if (pv.geo) {
+      mini._st = L.geoJSON({ type: 'FeatureCollection', features: pv.geo.states }, { pane: 'street', interactive: false }).addTo(mini);
+      mini._co = L.geoJSON({ type: 'FeatureCollection', features: pv.geo.il }, { pane: 'street', interactive: false }).addTo(mini);
+    }
+    mini._ci = CITIES.map(([n, la, lo]) => L.circleMarker([la, lo], { radius: 2.5, weight: 1, color: '#fff', fillColor: '#21c3ff', fillOpacity: 1, interactive: false }).addTo(mini));
+  } else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { pane: 'street', maxZoom: 19 }).addTo(mini);
+  miniTheme(); miniR = null; miniLine = miniDest = miniMe = null;
+}
+function miniTheme() {
+  if (!mini) return; const n = night;
+  mini.getPane('street').style.filter = !map._preview && n ? 'invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)' : 'none';
+  if (mini._st) { mini._st.setStyle(n ? { color: '#4f86a6', weight: 1, fillColor: '#123447', fillOpacity: 1 } : { color: '#8fb3c7', weight: 1, fillColor: '#f4f1ea', fillOpacity: 1 }); mini._co.setStyle(n ? { color: '#2b5870', weight: .5, fill: false } : { color: '#d3cfc4', weight: .5, fill: false }); }
+}
+function miniRadar() {
+  if (!mini) return;
+  const key = source + '|' + idx + '|' + (frames[idx]?.url || '');
+  if (!radarOn || !frames[idx]) { if (miniR) { mini.removeLayer(miniR); miniR = null; } $('miniCap').textContent = 'Radar off'; return; }
+  if (miniR && miniR._key === key) return;
+  if (miniR) mini.removeLayer(miniR);
+  miniR = source === 'sample' ? simLayer(idx) : L.tileLayer(frames[idx].url, { ...frames[idx].opts, zIndex: 400 });
+  miniR._key = key; miniR.addTo(mini); miniR.setOpacity(0.75);
+  $('miniCap').textContent = 'Radar · ' + (frames[idx].label || 'Now') + (source === 'sample' ? ' (sample)' : '');
+}
+function miniSync(force) {
+  if (!mini || !me || (!force && Date.now() - miniT < 500)) return; miniT = Date.now();
+  if (!miniMe) miniMe = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="mme"></div>', iconSize: [12, 12] }), interactive: false, zIndexOffset: 1000 }).addTo(mini); else miniMe.setLatLng(me);
+  const rc = routeData?.geometry.coordinates;
+  if (rc && (!miniLine || miniLine._src !== rc)) { if (miniLine) mini.removeLayer(miniLine); miniLine = L.polyline(rc.map(c => [c[1], c[0]]), { color: '#21c3ff', weight: 3, opacity: .9, interactive: false }).addTo(mini); miniLine._src = rc; }
+  if (!rc && miniLine) { mini.removeLayer(miniLine); miniLine = null; }
+  if (dest && !miniDest) miniDest = L.circleMarker(dest.ll, { radius: 5, color: '#fff', weight: 2, fillColor: '#ff4d5e', fillOpacity: 1, interactive: false }).addTo(mini);
+  else if (dest && miniDest) miniDest.setLatLng(dest.ll); else if (!dest && miniDest) { mini.removeLayer(miniDest); miniDest = null; }
+  mini.setView(me, mini.getZoom(), { animate: false }); miniRadar();
+}
+$('miniBox').onclick = () => { const b = $('miniBox').classList.toggle('big'); $('miniBox').setAttribute('aria-label', 'Overview map with weather radar. Tap to ' + (b ? 'shrink' : 'enlarge')); setTimeout(() => { mini.invalidateSize(); mini.setZoom(b ? 9 : 8); miniSync(true); }, 220); };
+$('miniBox').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('miniBox').click(); } };
+
+// ---------- Vehicle icon (build o) ----------
+// Shown during navigation: fixed on screen in driver's view, rotated with your heading on the flat map.
+const VEH = {
+  car: ['Car', '<path d="M15 5h14q4 0 4 5v26q0 5-4 5H15q-4 0-4-5V10q0-5 4-5z" fill="#21c3ff" stroke="#fff" stroke-width="2.5"/><path d="M15 15h14l-2 6H17zM16 31h12l1 4H15z" fill="#0b1d2a"/><path d="M14 7h3M27 7h3" stroke="#ffe680" stroke-width="2.5" stroke-linecap="round"/>'],
+  suv: ['SUV', '<rect x="10" y="3" width="24" height="38" rx="5" fill="#34d27b" stroke="#fff" stroke-width="2.5"/><path d="M13 12h18l-2 6H15zM14 33h16v4H14z" fill="#0b1d2a"/><path d="M15 21v9M29 21v9M22 21v9" stroke="#0b1d2a" stroke-opacity=".35" stroke-width="2"/><path d="M13 5h3M28 5h3" stroke="#ffe680" stroke-width="2.5" stroke-linecap="round"/>'],
+  truck: ['Truck', '<rect x="12" y="2" width="20" height="12" rx="4" fill="#ff4d5e" stroke="#fff" stroke-width="2.5"/><path d="M15 6h14l-1 4H16z" fill="#0b1d2a"/><rect x="10" y="16" width="24" height="26" rx="2" fill="#dfe8ee" stroke="#fff" stroke-width="2.5"/><path d="M14 20v18M22 20v18M30 20v18" stroke="#8aa0ad" stroke-width="1.5"/>'],
+  moto: ['Motorcycle', '<ellipse cx="22" cy="23" rx="5" ry="17" fill="#ffb020" stroke="#fff" stroke-width="2.5"/><path d="M11 14h22" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="22" r="5" fill="#0b1d2a" stroke="#fff" stroke-width="2"/>'],
+  arrow: ['Arrow', '<path d="M22 4 37 38 22 30 7 38Z" fill="#21c3ff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>'],
+  dot: ['Blue dot', '<circle cx="22" cy="22" r="16" fill="#21c3ff" fill-opacity=".25"/><circle cx="22" cy="22" r="9" fill="#21c3ff" stroke="#fff" stroke-width="3"/>']
+};
+let veh = VEH[store.get('vehIcon')] ? store.get('vehIcon') : 'car';
+const vehSvg = k => `<svg viewBox="0 0 44 44" aria-hidden="true">${VEH[k][1]}</svg>`;
+function meIcon() { // vehicle on the map while navigating; the plain blue dot otherwise
+  $('car').innerHTML = vehSvg(veh);
+  if (!meMarker) return;
+  const v = navActive && !drive;
+  meMarker.setIcon(L.divIcon({ className: '', html: v ? `<div class="veh" style="transform:rotate(${driveRot}deg)">${vehSvg(veh)}</div>` : '<div class="me"></div>', iconSize: v ? [40, 40] : [20, 20] }));
+  if (v) meMarker.getElement().onclick = openVeh;
+}
+function openVeh() {
+  $('vehList').innerHTML = Object.entries(VEH).map(([k, [n]]) => `<button type="button" data-k="${k}" aria-pressed="${k === veh}"><span>${vehSvg(k)}</span>${n}</button>`).join('');
+  $('vehDlg').classList.add('show'); $('vehList').querySelector('[aria-pressed=true]').focus();
+}
+$('vehList').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; veh = b.dataset.k; store.set('vehIcon', veh); $('vehList').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); meIcon(); };
+$('vehClose').onclick = () => $('vehDlg').classList.remove('show');
+$('vehDlg').onclick = e => { if (e.target.id === 'vehDlg') $('vehDlg').classList.remove('show'); };
+$('car').onclick = openVeh;
+$('bDrive').oncontextmenu = e => { e.preventDefault(); openVeh(); }; // long-press the driver's view button too
+meIcon();
 
 // ---------- Voice ----------
 let voice = false;
@@ -940,6 +1099,7 @@ function applyTheme() {
     pv.cities.forEach(c => c.setStyle({ fillColor: n ? '#21c3ff' : '#0a84c6', color: n ? '#fff' : '#fff' }));
   }
   if (routeLine) routeLine.setStyle({ color: n ? '#21c3ff' : '#0a84c6' });
+  miniTheme();
 }
 $('bTheme').onclick = () => {
   pref = MODES[(MODES.indexOf(pref) + 1) % MODES.length]; store.set('mode', pref);
