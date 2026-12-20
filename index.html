@@ -3,6 +3,7 @@
 <head>
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -152,7 +153,7 @@ button{cursor:pointer;border:0;background:none}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20f</div>
+  <div id="ver">RadarNav · build 2026-12-20g</div>
 </div>
 <div id="toast"></div>
 
@@ -792,6 +793,27 @@ applyTheme.force = true; applyTheme();
 
 loadRadar();
 startWatch();
+
+// ---------- Auto-update ----------
+// Phones keep an old copy of the page (GitHub Pages lets browsers cache it ~10 min, and Android restores tabs from memory).
+// On open and whenever the app comes back to the screen, ask the server for the newest build and reload if it changed.
+const BUILD = ($('ver').textContent.match(/build (\S+)/) || [])[1];
+async function checkUpdate() {
+  if (map._preview || !BUILD || location.protocol !== 'https:') return;
+  try {
+    const r = await fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' });
+    const live = ((await r.text()).match(/RadarNav · build (\S+?)</) || [])[1];
+    if (!live || live === BUILD) return;
+    const tried = sessionStorage.getItem('rnUpd');
+    if (tried === live) return; // already reloaded once for this build; don't loop
+    sessionStorage.setItem('rnUpd', live);
+    toast('Updating to build ' + live + '…');
+    setTimeout(() => location.replace(location.pathname + '?b=' + encodeURIComponent(live) + location.hash), 600);
+  } catch (e) {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+window.addEventListener('pageshow', e => { if (e.persisted) checkUpdate(); });
 }
 </script>
 </body>
