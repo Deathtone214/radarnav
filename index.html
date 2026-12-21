@@ -112,6 +112,16 @@ button{cursor:pointer;border:0;background:none}
 #toast{position:absolute;z-index:1250;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 200px);padding:10px 16px;border-radius:12px;background:#000c;color:#fff;display:none}
 .me{width:20px;height:20px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 0 0 8px rgba(33,195,255,.25)}
 .dest{width:22px;height:22px;border-radius:50% 50% 50% 0;background:var(--bad);border:3px solid #fff;transform:rotate(-45deg)}
+.rdr img,.rdr canvas{image-rendering:auto!important}
+#navL{display:grid;gap:6px;justify-items:start;align-content:start}
+#temp{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:6px;padding:6px 10px;border-radius:14px;box-shadow:0 4px 14px var(--shadow);text-align:left;min-height:44px}
+#temp[hidden]{display:none}
+#temp .ti{font-size:22px;line-height:1;grid-row:span 4}
+#temp b{font-size:20px;line-height:1.1;font-variant-numeric:tabular-nums}
+#temp small{font-size:11px;color:var(--mut);white-space:nowrap;line-height:1.3}
+#temp small:empty{display:none}
+#temp.cold{box-shadow:0 0 0 2px #6cc8ff,0 4px 14px var(--shadow)}
+#temp .ice{color:#6cc8ff;font-weight:700}
 .leaflet-control-attribution{font-size:10px;background:rgba(0,0,0,.5)!important;color:#ccc}
 .leaflet-control-attribution a{color:#9fd}
 .hint{font-size:13px;color:var(--mut);padding:6px 2px}
@@ -243,7 +253,8 @@ body.drive #side #bOut{margin-bottom:0}
   <div id="step" class="card"><div id="arrow">↑</div><div id="stepTxt"><b>—</b><span></span></div><button class="x" id="bStop" type="button" aria-label="Cancel navigation" title="Cancel navigation">✕</button></div>
   <div id="alert" class="card" role="button" tabindex="0"></div>
   <div id="navRow">
-    <button id="compass" class="card" type="button" aria-label="Compass, north. Tap to switch north-up or heading-up in driver's view" title="Compass"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="var(--card)" stroke="var(--mut)" stroke-width="1.5"/><path d="M24 4v4M24 40v4M4 24h4M40 24h4" stroke="var(--mut)" stroke-width="2"/><path d="M24 9 29 24H19Z" fill="#e3222f"/><path d="M24 39 19 24h10Z" fill="#dfe6ea" stroke="#8a979f" stroke-width=".6"/><circle cx="24" cy="24" r="2.2" fill="#333"/><text x="24" y="7.6" text-anchor="middle" font-size="7" font-weight="700" fill="#fff" font-family="Inter,system-ui,sans-serif">N</text></svg></button>
+    <div id="navL"><button id="compass" class="card" type="button" aria-label="Compass, north. Tap to switch north-up or heading-up in driver's view" title="Compass"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="var(--card)" stroke="var(--mut)" stroke-width="1.5"/><path d="M24 4v4M24 40v4M4 24h4M40 24h4" stroke="var(--mut)" stroke-width="2"/><path d="M24 9 29 24H19Z" fill="#e3222f"/><path d="M24 39 19 24h10Z" fill="#dfe6ea" stroke="#8a979f" stroke-width=".6"/><circle cx="24" cy="24" r="2.2" fill="#333"/><text x="24" y="7.6" text-anchor="middle" font-size="7" font-weight="700" fill="#fff" font-family="Inter,system-ui,sans-serif">N</text></svg></button>
+    <button id="temp" class="card" type="button" hidden aria-live="polite" title="Temperature. Tap to switch °F / °C"><span class="ti"></span><b></b><small id="tFeel"></small><small id="tIce" class="ice"></small><small id="tDest"></small></button></div>
     <div id="miniBox" class="card" hidden role="button" tabindex="0" aria-label="Overview map with weather radar. Tap to enlarge"><div id="mini"></div><svg id="miniN" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#0b1d2acc" stroke="#fff" stroke-width="2"/><path d="M24 15 29 28H19Z" fill="#ff3b47"/><path d="M24 41 19 28h10Z" fill="#fff"/><text x="24" y="14" text-anchor="middle" font-size="12" font-weight="800" fill="#ff3b47" font-family="Inter,system-ui,sans-serif">N</text></svg><div id="miniCap">Radar · Now</div></div>
   </div>
   <div id="preview"><b>Preview mode.</b> This viewer blocks live maps, radar, GPS and search, so you're seeing a built-in map, <b>sample</b> radar (not real weather) and a <b>demo drive</b> from Chicago. Start typing an Illinois town or ZIP and pick a suggestion (the pin goes to the town center) or long-press the map, then tap Start demo. <button id="pvX" style="float:right;color:#ffd27a;font-weight:600;min-height:28px">Hide</button></div>
@@ -281,7 +292,7 @@ body.drive #side #bOut{margin-bottom:0}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-20t</div>
+  <div id="ver">RadarNav · build 2026-12-21u</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -342,13 +353,22 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 // ---------- Map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([41.88, -87.63], 9);
 window.radarNav = { map }; // handy for debugging in the browser console
-// Street map: OpenStreetMap (free, no key). Night mode darkens it with a filter on its own pane,
-// so the radar and route colors stay true.
+// Street map (build u): CARTO Voyager raster tiles drawn from OpenStreetMap data (free, no key).
+// They come in sharp @2x "retina" versions for phone screens and go to zoom 20, so zooming in stays crisp.
+// If CARTO can't be reached the app falls back to the standard OpenStreetMap tiles.
+// Night mode darkens it with a filter on its own pane, so the radar and route colors stay true.
 map.createPane('street').style.zIndex = 150;
-const bases = [
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { pane: 'street', maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' })
-];
+const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const streetLayer = (pane = 'street') => L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { pane, subdomains: 'abcd', maxZoom: 20, maxNativeZoom: 20, attribution: OSM_ATTR + ' © <a href="https://carto.com/attributions">CARTO</a>' });
+const osmLayer = (pane = 'street') => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { pane, maxZoom: 20, maxNativeZoom: 19, attribution: OSM_ATTR });
+const bases = [streetLayer()];
 bases[0].addTo(map);
+let cartoOk = false, cartoErr = 0;
+bases[0].on('tileload', () => cartoOk = true);
+bases[0].on('tileerror', () => { // CARTO blocked or down: switch to plain OpenStreetMap tiles
+  if (cartoOk || map._preview || ++cartoErr < 6) return;
+  netOk().then(ok => { if (!ok || cartoOk || map._preview || !map.hasLayer(bases[0])) return; map.removeLayer(bases[0]); bases[0] = osmLayer(); bases[0].on('tileload', () => map._tilesOk = true).addTo(map); });
+});
 // Feature flags — traffic is built but switched off until we take it on
 const FEATURES = { traffic: false };
 // If map tiles can't load (e.g. inside a sandboxed preview), show a mock grid and a notice
@@ -378,6 +398,7 @@ async function startPreview() {
   applyTheme();
   loadRadar();
   loadAlerts();
+  setTimeout(tempTick, 500);
 }
 const pv = {};
 // Smooth value noise for the sample radar
@@ -388,17 +409,17 @@ const fbm = (x, y) => noise(x, y) * .55 + noise(x * 2.1, y * 2.1) * .3 + noise(x
 const RAMP = [[.52, [60, 200, 90]], [.6, [30, 150, 60]], [.67, [240, 220, 40]], [.73, [250, 140, 20]], [.79, [230, 40, 40]], [.86, [200, 40, 200]]];
 function simLayer(k) {
   const Lr = L.GridLayer.extend({ createTile(c) {
-    const cv = document.createElement('canvas'), N = 64; cv.width = cv.height = N; cv.style.imageRendering = 'auto';
+    const cv = document.createElement('canvas'), N = 128; cv.width = cv.height = N; cv.style.imageRendering = 'auto';
     const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const ll = map.unproject(L.point(c.x * 256 + x * 4, c.y * 256 + y * 4), c.z);
+      const ll = map.unproject(L.point(c.x * 256 + x * 2, c.y * 256 + y * 2), c.z);
       const v = fbm((ll.lng + 95 - k * .12) / 1.6, (ll.lat - 30 + k * .03) / 1.6);
       let col = null; for (const [t, rgb] of RAMP) if (v > t) col = rgb;
       if (col) { const i = (y * N + x) * 4; img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 200; }
     }
     ctx.putImageData(img, 0, 0); return cv;
   } });
-  return new Lr({ opacity: 0, zIndex: 400 });
+  return new Lr({ opacity: 0, zIndex: 400, className: 'rdr' });
 }
 
 // ---------- Zoom ----------
@@ -412,7 +433,7 @@ const zoomBy = d => {
 $('bIn').onclick = () => zoomBy(1);
 $('bOut').onclick = () => zoomBy(-1);
 const syncZoom = () => { $('bIn').disabled = map.getZoom() >= map.getMaxZoom(); $('bOut').disabled = map.getZoom() <= map.getMinZoom(); $('bIn').style.opacity = $('bIn').disabled ? .4 : 1; $('bOut').style.opacity = $('bOut').disabled ? .4 : 1; };
-map.setMinZoom(3); map.setMaxZoom(19); map.on('zoomend', syncZoom); syncZoom();
+map.setMinZoom(3); map.setMaxZoom(20); map.on('zoomend', syncZoom); syncZoom();
 
 // ---------- Live traffic (TomTom, needs a free API key) ----------
 const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -449,6 +470,9 @@ async function trafficEta() {
 // ---------- Live radar ----------
 // US: Iowa Environmental Mesonet NEXRAD composite (5-min, full detail).
 // Elsewhere: RainViewer global radar (10-min, detail capped at zoom 7 on the free tier).
+// Smooth radar (build u): the NEXRAD grid is about 0.5 km per cell, which is one tile pixel at zoom 8.
+// Tiles asked for at higher zooms are drawn with hard square blocks, so the app loads radar no deeper than
+// the data's real detail and lets the phone stretch it smoothly (class .rdr), like weather apps do.
 let frames = [], layers = [], idx = 0, playing = null, radarOn = true, source = '';
 const inUS = (lat, lon) => lat > 18 && lat < 72 && lon > -170 && lon < -60;
 
@@ -457,12 +481,12 @@ function clearRadar() { layers.forEach(l => map.removeLayer(l)); layers = []; fr
 function buildIEM() {
   source = 'NEXRAD via Iowa Environmental Mesonet';
   const offs = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0];
-  frames = offs.map(m => ({ label: m ? `−${m} min` : 'Now', url: `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913${m ? '-m' + String(m).padStart(2, '0') + 'm' : ''}/{z}/{x}/{y}.png?t=${Date.now() / 300000 | 0}`, opts: { maxZoom: 19, maxNativeZoom: 12 } }));
+  frames = offs.map(m => ({ label: m ? `−${m} min` : 'Now', url: `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913${m ? '-m' + String(m).padStart(2, '0') + 'm' : ''}/{z}/{x}/{y}.png?t=${Date.now() / 300000 | 0}`, opts: { maxZoom: 20, maxNativeZoom: 8, className: 'rdr' } }));
 }
 async function buildRV() {
   source = 'Weather data by RainViewer';
   const r = await fetch('https://api.rainviewer.com/public/weather-maps.json'); const j = await r.json();
-  frames = (j.radar?.past || []).map(f => ({ label: new Date(f.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), url: `${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, opts: { maxZoom: 19, maxNativeZoom: 7 } }));
+  frames = (j.radar?.past || []).map(f => ({ label: new Date(f.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), url: `${j.host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`, opts: { maxZoom: 20, maxNativeZoom: 8, tileSize: 512, zoomOffset: -1, minZoom: 1, className: 'rdr' } }));
 }
 async function loadRadar() {
   const c = map.getCenter();
@@ -543,6 +567,7 @@ function onFix(c) {
   me = L.latLng(c.latitude, c.longitude);
   if (!meMarker) { meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map); map.setView(me, carMode ? 15 : 12); loadRadar(); loadAlerts(); if (carMode) setFollow(true); }
   else meMarker.setLatLng(me);
+  tempTick(); // updates the temperature after moving 5 km or every 10 min
   if (alertAt && Date.now() - alertT > 60000 && me.distanceTo(alertAt) > 5000) loadAlerts(); // moved 5 km: check alerts for the new spot
   if (drive || navActive || carMode) gpsHeading(c);
   let v = c.speed; // some phones leave speed out: work it out from the last two fixes
@@ -872,7 +897,7 @@ async function pickDest(ll, name) {
   if (destMarker) map.removeLayer(destMarker);
   destMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="dest"></div>', iconSize: [22, 22], iconAnchor: [11, 22] }) }).addTo(map);
   if (!me) { toast('Getting your location…'); startWatch(); const t0 = Date.now(); while (!me && Date.now() - t0 < 10000) await new Promise(r => setTimeout(r, 300)); if (!me) return map.setView(ll, 13); }
-  await getRoute();
+  await getRoute(); tempTick();
 }
 async function getRoute() {
   try {
@@ -992,7 +1017,7 @@ $('bGo').onclick = () => {
   if (!store.get('vehTip')) { store.set('vehTip', '1'); setTimeout(() => toast('Tip: tap your icon to change it', 4000), 1500); }
 };
 function cancelRoute() {
-  const was = navActive; endNav(); dest = null; routeData = null;
+  const was = navActive; endNav(); dest = null; routeData = null; setTimeout(tempTick, 0);
   setFollow(carMode);
   toast(was ? 'Navigation cancelled' : 'Route cleared'); if (was) speak('Navigation cancelled');
   if (me) map.setView(me, Math.min(map.getZoom(), 14));
@@ -1096,7 +1121,7 @@ function ensureMini() {
       mini._co = L.geoJSON({ type: 'FeatureCollection', features: pv.geo.il }, { pane: 'street', interactive: false }).addTo(mini);
     }
     mini._ci = CITIES.map(([n, la, lo]) => L.circleMarker([la, lo], { radius: 2.5, weight: 1, color: '#fff', fillColor: '#21c3ff', fillOpacity: 1, interactive: false }).addTo(mini));
-  } else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { pane: 'street', maxZoom: 19 }).addTo(mini);
+  } else (bases[0].options.subdomains === 'abcd' ? streetLayer() : osmLayer()).addTo(mini);
   miniTheme(); miniLayers = []; miniFrames = null; miniLine = miniDest = miniMe = null;
 }
 function miniTheme() {
@@ -1541,16 +1566,63 @@ function layoutSide() {
 const sideRO = new ResizeObserver(() => requestAnimationFrame(layoutSide));
 ['top', 'bottom'].forEach(id => sideRO.observe($(id))); $('side').addEventListener('scroll', () => { const sd = $('side'); sd.classList.toggle('more', sd.scrollHeight - sd.clientHeight - sd.scrollTop > 4); }); addEventListener('resize', layoutSide); layoutSide();
 
+// ---------- Temperature (build u): Open-Meteo, free, no key ----------
+// Shows the temperature where you are (with "feels like" and the sky), and at your destination when a
+// route is planned. Turns blue with an ice warning at freezing. Tap it to switch °F / °C.
+let tUnit = store.get('tUnit') === 'C' ? 'C' : 'F';
+let tHere = null, tDest = null, tHereAt = null, tHereT = 0, tDestKey = '', tDestT = 0, tBusy = false;
+const WMO = c => c === 0 ? ['☀', 'Clear'] : c <= 2 ? ['🌤', 'Partly cloudy'] : c === 3 ? ['☁', 'Cloudy'] : c <= 48 ? ['🌫', 'Fog'] : c <= 57 ? ['🌦', 'Drizzle'] : c <= 67 ? ['🌧', c >= 66 ? 'Freezing rain' : 'Rain'] : c <= 77 ? ['❄', 'Snow'] : c <= 82 ? ['🌧', 'Showers'] : c <= 86 ? ['🌨', 'Snow showers'] : ['⛈', 'Thunderstorm'];
+const tFmt = c => c == null ? '--' : Math.round(tUnit === 'F' ? c * 9 / 5 + 32 : c) + '°';
+async function omAt(ll) {
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${ll.lat.toFixed(3)}&longitude=${ll.lng.toFixed(3)}&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m&timezone=auto`);
+  if (!r.ok) throw new Error('weather ' + r.status);
+  const c = (await r.json()).current; return { t: c.temperature_2m, f: c.apparent_temperature, code: c.weather_code, day: c.is_day, wind: c.wind_speed_10m };
+}
+function renderTemp() {
+  const el = $('temp'); if (!tHere) { el.hidden = true; return; }
+  const [ico, sky] = WMO(tHere.code), night = tHere.day === 0 && tHere.code <= 2, cold = tHere.t <= 0.5;
+  el.hidden = false; el.classList.toggle('cold', cold);
+  el.querySelector('.ti').textContent = night ? (tHere.code ? '☁' : '🌙') : ico;
+  el.querySelector('b').textContent = tFmt(tHere.t) + tUnit;
+  $('tFeel').textContent = 'Feels ' + tFmt(tHere.f);
+  $('tIce').textContent = cold ? 'Freezing · ice risk' : '';
+  $('tDest').textContent = [tHere.sample ? 'Sample' : '', tDest ? `Dest ${WMO(tDest.code)[0]} ${tFmt(tDest.t)}` : ''].filter(Boolean).join(' · ');
+  const wind = Math.round(tUnit === 'F' ? tHere.wind / 1.609 : tHere.wind) + (tUnit === 'F' ? ' mph' : ' km/h');
+  el.setAttribute('aria-label', `${tHere.sample ? 'Sample ' : ''}temperature ${tFmt(tHere.t)}${tUnit}, ${sky}, feels like ${tFmt(tHere.f)}, wind ${wind}${tDest ? `, at destination ${tFmt(tDest.t)}` : ''}${cold ? ', freezing, watch for ice' : ''}. Tap to switch Fahrenheit or Celsius`);
+  el.title = `${tHere.sample ? 'SAMPLE (preview) · ' : ''}${sky} · wind ${wind}${tDest ? ` · destination ${WMO(tDest.code)[1].toLowerCase()}` : ''} · tap for °F / °C`;
+}
+async function tempTick() {
+  if (tBusy || !me) return;
+  if (map._preview) { // the viewer blocks the internet: show sample readings, clearly marked
+    tHere = { t: -1.5, f: -6, code: 71, day: 1, wind: 18, sample: true }; tDest = dest ? { t: -3, f: -8, code: 73, day: 1, wind: 20 } : null;
+    renderTemp(); return;
+  }
+  const now = Date.now(), dk = dest ? dest.ll.lat.toFixed(2) + ',' + dest.ll.lng.toFixed(2) : '';
+  const needHere = !tHere || now - tHereT > 600000 || (tHereAt && me.distanceTo(tHereAt) > 5000);
+  const needDest = dk ? (dk !== tDestKey || now - tDestT > 900000) : !!tDest;
+  if (!needHere && !needDest) return;
+  tBusy = true;
+  try {
+    if (needHere) { tHere = await omAt(me); tHereAt = me; tHereT = now; }
+    if (!dk) { tDest = null; tDestKey = ''; }
+    else if (needDest && dest.ll.distanceTo(me) > 15000) { tDest = await omAt(dest.ll); tDestKey = dk; tDestT = now; }
+    else if (needDest) { tDest = null; tDestKey = dk; tDestT = now; } // destination is close by: same weather as here
+  } catch (e) { if (needHere && !tHere) tHereT = now - 480000; } // try again in about 2 minutes
+  tBusy = false; renderTemp();
+}
+setInterval(tempTick, 20000);
+$('temp').onclick = () => { tUnit = tUnit === 'F' ? 'C' : 'F'; store.set('tUnit', tUnit); tempTick(); renderTemp(); toast('Temperature in °' + tUnit); };
+
 // ---------- Settings (build q): choose which buttons, tabs and compasses show ----------
-const UI_DEF = { zoom: 1, radar: 1, loc: 1, voice: 1, radio: 1, theme: 1, drivebtn: 1, slider: 1, wx: 1, compass: 1, mini: 1, miniCompass: 1, tStations: 1, tAlerts: 1, tZello: 1 };
+const UI_DEF = { zoom: 1, radar: 1, loc: 1, voice: 1, radio: 1, theme: 1, drivebtn: 1, slider: 1, wx: 1, temp: 1, compass: 1, mini: 1, miniCompass: 1, tStations: 1, tAlerts: 1, tZello: 1 };
 let ui = { ...UI_DEF }; try { Object.assign(ui, JSON.parse(store.get('ui') || '{}')); } catch (e) {}
-const UI_EL = { zoom: ['bIn', 'bOut'], radar: ['bRadar'], loc: ['bLoc'], voice: ['bVoice'], radio: ['bRadio'], theme: ['bTheme'], drivebtn: ['bDrive'], slider: ['radarBar', 'rLeg'], wx: ['wx'], compass: ['compass'], miniCompass: ['miniN'] };
+const UI_EL = { zoom: ['bIn', 'bOut'], radar: ['bRadar'], loc: ['bLoc'], voice: ['bVoice'], radio: ['bRadio'], theme: ['bTheme'], drivebtn: ['bDrive'], slider: ['radarBar', 'rLeg'], wx: ['wx'], temp: ['temp'], compass: ['compass'], miniCompass: ['miniN'] };
 const UI_TAB = { tStations: 'stations', tAlerts: 'alerts', tZello: 'cb' };
 const SETTINGS = [
   ['Driving', [['_carMode', 'Follow my car: map moves with me and shows my vehicle'], ['_drivePref', 'Driver’s view (tilted, heading up) when driving or navigating'], ['_northUp', 'North up in driver’s view']]],
   ['Navigation', [['compass', 'Compass on the map'], ['mini', 'Overview map with radar (driver’s view)'], ['miniCompass', 'Compass on the overview map']]],
   ['Map buttons', [['zoom', 'Zoom + and −'], ['radar', 'Radar on/off'], ['loc', 'My location'], ['voice', 'Voice guidance'], ['radio', 'Radio'], ['theme', 'Day / night'], ['drivebtn', 'Driver’s view']]],
-  ['Weather', [['slider', 'Radar time slider and color legend'], ['wx', 'Radar source line']]],
+  ['Weather', [['slider', 'Radar time slider and color legend'], ['wx', 'Radar source line'], ['temp', 'Temperature (here and at your destination)']]],
   ['Radio tabs', [['tStations', 'Stations'], ['tAlerts', 'Alerts'], ['tZello', 'Zello']]]
 ];
 function applyUI() {
