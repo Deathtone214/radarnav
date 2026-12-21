@@ -333,7 +333,7 @@ body[data-mode=night] .pop small{color:#9fb6c6}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-21x</div>
+  <div id="ver">RadarNav · build 2026-12-21y</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -1794,13 +1794,18 @@ function drawRoad() {
     L.geoJSON(f.geometry, { renderer: infoR, style: { color: WCOL(c), weight: clear ? 3 : 6, opacity: clear ? .55 : .85, dashArray: clear ? null : '1 0' } })
       .bindPopup(`<div class="pop"><b>❄ Winter road condition: ${esc(c)}</b><div>${esc(f.properties.WrcMntSectionName || '')}</div><small>Illinois DOT · updated by road crews</small></div>`).addTo(winterLG);
   });
-  roadEv.forEach(e => {
+  // Badges: closures first, then incidents, then work zones; one badge per ~34 px so the map stays readable (build y)
+  const PRI = { closure: 0, incident: 1, work: 2 }, cells = new Set(), vb = map.getBounds().pad(.3);
+  [...roadEv].sort((a, b) => PRI[a.kind] - PRI[b.kind]).forEach(e => {
     const k = KIND[e.kind];
     const lg = e.g.type === 'MultiPoint' && e.g.coordinates.length > 1 ? { type: 'LineString', coordinates: e.g.coordinates } : e.g; // WZDx start/end points: join them
     if (lg.type !== 'Point' && lg.type !== 'MultiPoint') L.geoJSON(lg, { renderer: infoR, style: { color: k.col, weight: e.kind === 'closure' ? 7 : 5, opacity: .9, dashArray: e.kind === 'work' ? '8 6' : null } }).bindPopup(roadPop(e)).addTo(roadLG);
-    if (e.kind === 'work' && z < (lg.type === 'Point' ? 10 : 11)) return; // work-zone badges only when zoomed in
+    if (e.kind === 'work' && z < 12) return; // work-zone badges only when zoomed in (the dashed line shows them before that)
     if (e.kind === 'incident' && z < 9) return;
-    const m = midOf(e.g); if (!m) return;
+    if (e.kind === 'closure' && lg.type === 'Point' && z < 11) return; // city street closures: zoomed in only
+    const m = midOf(e.g); if (!m || !vb.contains([m[1], m[0]])) return;
+    const px = map.project([m[1], m[0]], z), cell = Math.floor(px.x / 34) + ',' + Math.floor(px.y / 34);
+    if (cells.has(cell)) return; cells.add(cell);
     L.marker([m[1], m[0]], { icon: L.divIcon({ className: 'rEv', html: `<span class="${e.kind}">${k.ico}</span>`, iconSize: [26, 26] }), title: e.title, zIndexOffset: e.kind === 'closure' ? 300 : 0 }).bindPopup(roadPop(e)).addTo(roadLG);
   });
   camFs.forEach(f => {
