@@ -292,7 +292,7 @@ body.drive #side #bOut{margin-bottom:0}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-21u</div>
+  <div id="ver">RadarNav · build 2026-12-21v</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -353,22 +353,14 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 // ---------- Map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([41.88, -87.63], 9);
 window.radarNav = { map }; // handy for debugging in the browser console
-// Street map (build u): CARTO Voyager raster tiles drawn from OpenStreetMap data (free, no key).
-// They come in sharp @2x "retina" versions for phone screens and go to zoom 20, so zooming in stays crisp.
-// If CARTO can't be reached the app falls back to the standard OpenStreetMap tiles.
+// Street map: OpenStreetMap (free, no key). Build v: CARTO's tiles turned out to need an API key now,
+// so the app is back on the standard OpenStreetMap tiles (to zoom 19, stretched one more level to 20).
 // Night mode darkens it with a filter on its own pane, so the radar and route colors stay true.
 map.createPane('street').style.zIndex = 150;
 const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-const streetLayer = (pane = 'street') => L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { pane, subdomains: 'abcd', maxZoom: 20, maxNativeZoom: 20, attribution: OSM_ATTR + ' © <a href="https://carto.com/attributions">CARTO</a>' });
 const osmLayer = (pane = 'street') => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { pane, maxZoom: 20, maxNativeZoom: 19, attribution: OSM_ATTR });
-const bases = [streetLayer()];
+const bases = [osmLayer()];
 bases[0].addTo(map);
-let cartoOk = false, cartoErr = 0;
-bases[0].on('tileload', () => cartoOk = true);
-bases[0].on('tileerror', () => { // CARTO blocked or down: switch to plain OpenStreetMap tiles
-  if (cartoOk || map._preview || ++cartoErr < 6) return;
-  netOk().then(ok => { if (!ok || cartoOk || map._preview || !map.hasLayer(bases[0])) return; map.removeLayer(bases[0]); bases[0] = osmLayer(); bases[0].on('tileload', () => map._tilesOk = true).addTo(map); });
-});
 // Feature flags — traffic is built but switched off until we take it on
 const FEATURES = { traffic: false };
 // If map tiles can't load (e.g. inside a sandboxed preview), show a mock grid and a notice
@@ -1121,7 +1113,7 @@ function ensureMini() {
       mini._co = L.geoJSON({ type: 'FeatureCollection', features: pv.geo.il }, { pane: 'street', interactive: false }).addTo(mini);
     }
     mini._ci = CITIES.map(([n, la, lo]) => L.circleMarker([la, lo], { radius: 2.5, weight: 1, color: '#fff', fillColor: '#21c3ff', fillOpacity: 1, interactive: false }).addTo(mini));
-  } else (bases[0].options.subdomains === 'abcd' ? streetLayer() : osmLayer()).addTo(mini);
+  } else osmLayer().addTo(mini);
   miniTheme(); miniLayers = []; miniFrames = null; miniLine = miniDest = miniMe = null;
 }
 function miniTheme() {
