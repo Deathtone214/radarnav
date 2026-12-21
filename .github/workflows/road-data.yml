@@ -1,0 +1,45 @@
+# Copies free state work-zone feeds (USDOT WZDx registry) every 10 minutes into small JSON files on the
+# "road-data" branch, so the RadarNav web app can read them (their own servers block web pages).
+# Optional: add a repository secret WZDX_KEY_<FEEDNAME> (e.g. WZDX_KEY_OHIO) to include a keyed feed.
+name: Road data relay
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: road-data
+  cancel-in-progress: false
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Fetch and convert feeds
+        env:
+          WZDX_KEY_OHIO: ${{ secrets.WZDX_KEY_OHIO }}
+          WZDX_KEY_CDOT: ${{ secrets.WZDX_KEY_CDOT }}
+          WZDX_KEY_TXDOT_V4_2: ${{ secrets.WZDX_KEY_TXDOT_V4_2 }}
+          WZDX_KEY_VDOT: ${{ secrets.WZDX_KEY_VDOT }}
+          WZDX_KEY_MTC: ${{ secrets.WZDX_KEY_MTC }}
+          WZDX_KEY_PTC: ${{ secrets.WZDX_KEY_PTC }}
+          WZDX_KEY_ILTOLLWAY: ${{ secrets.WZDX_KEY_ILTOLLWAY }}
+          WZDX_KEY_NPS: ${{ secrets.WZDX_KEY_NPS }}
+          WZDX_KEY_IDOT_CWZ: ${{ secrets.WZDX_KEY_IDOT_CWZ }}
+        run: node tools/road-relay.mjs "$RUNNER_TEMP/out"
+      - name: Publish to the road-data branch (one commit, replaced each run)
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q -b road-data
+          git config user.name "radarnav-road-relay"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Road data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" road-data
