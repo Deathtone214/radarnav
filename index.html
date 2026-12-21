@@ -333,7 +333,7 @@ body[data-mode=night] .pop small{color:#9fb6c6}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-21y</div>
+  <div id="ver">RadarNav · build 2026-12-21z</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -1790,7 +1790,7 @@ function drawRoad() {
   const z = map.getZoom();
   winterFs.forEach(f => {
     const c = f.properties.Condition || 'Unknown', clear = WCOL(c) === '#34c759';
-    if (clear && z < 9) return; // clear roads only when zoomed in, to keep the map readable
+    if (clear && z < 12) return; // clear roads only when zoomed in, to keep the map readable
     L.geoJSON(f.geometry, { renderer: infoR, style: { color: WCOL(c), weight: clear ? 3 : 6, opacity: clear ? .55 : .85, dashArray: clear ? null : '1 0' } })
       .bindPopup(`<div class="pop"><b>❄ Winter road condition: ${esc(c)}</b><div>${esc(f.properties.WrcMntSectionName || '')}</div><small>Illinois DOT · updated by road crews</small></div>`).addTo(winterLG);
   });
@@ -1802,7 +1802,7 @@ function drawRoad() {
     if (lg.type !== 'Point' && lg.type !== 'MultiPoint') L.geoJSON(lg, { renderer: infoR, style: { color: k.col, weight: e.kind === 'closure' ? 7 : 5, opacity: .9, dashArray: e.kind === 'work' ? '8 6' : null } }).bindPopup(roadPop(e)).addTo(roadLG);
     if (e.kind === 'work' && z < 12) return; // work-zone badges only when zoomed in (the dashed line shows them before that)
     if (e.kind === 'incident' && z < 9) return;
-    if (e.kind === 'closure' && lg.type === 'Point' && z < 11) return; // city street closures: zoomed in only
+    if (e.kind === 'closure' && lg.type === 'Point' && z < 13) return; // city street closures: zoomed in only
     const m = midOf(e.g); if (!m || !vb.contains([m[1], m[0]])) return;
     const px = map.project([m[1], m[0]], z), cell = Math.floor(px.x / 34) + ',' + Math.floor(px.y / 34);
     if (cells.has(cell)) return; cells.add(cell);
