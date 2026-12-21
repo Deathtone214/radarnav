@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b1d2a">
 <title>RadarNav</title>
-<meta name="claude:search" content="RadarNav is a mobile map navigation app with a live weather radar overlay, address search, driving routes and turn-by-turn directions. It has a full-screen map with day, night and automatic sunset themes, floating zoom and layer buttons, a radar time slider at the bottom, and a Radio panel with live internet radio stations, weather alerts read aloud, and a Zello tab to listen to channels with your own login. Similar to Google Maps or Waze combined with a weather radar app.">
+<meta name="claude:search" content="RadarNav is a mobile map navigation app with a live weather radar overlay, address search, driving routes and turn-by-turn directions. It has a full-screen map with day, night and automatic sunset themes, floating zoom and layer buttons, a radar time slider at the bottom, and a Radio panel with live internet radio stations, weather alerts read aloud, a Zello tab, and map layers for road closures and construction, winter road conditions, traffic cameras, air quality and EV charging stations. Similar to Google Maps or Waze combined with a weather radar app.">
 <style>
 #preview{padding:10px 14px;border-radius:14px;background:#3a2a05f0;border-left:4px solid #ffb020;color:#fff3d6;font:13px/1.4 Inter,system-ui,sans-serif;display:none}
 #preview.show{display:block}
@@ -216,6 +216,37 @@ body.drive #side #bOut{margin-bottom:0}
 #setList .tg{border-bottom:1px solid var(--line);font-weight:500}
 #setList .rd{margin-top:8px}
 #setForm .row{display:flex;justify-content:flex-end}
+#layDlg{position:absolute;inset:0;z-index:1200;background:#0008;display:none;place-items:center;padding:16px}
+#layDlg.show{display:grid}
+#layForm{padding:16px 18px;max-width:420px;width:100%;max-height:86vh;display:flex;flex-direction:column;gap:8px}
+#layForm>b{font-size:18px}
+#layList{overflow:auto;display:grid;gap:0}
+#layList .tg{border-bottom:1px solid var(--line);font-weight:500}
+#layList details{font-size:13px;margin-top:4px}
+#layList summary{min-height:40px;display:flex;align-items:center;color:var(--acc);font-weight:600;cursor:pointer}
+#layList .kf{display:grid;gap:4px;font-size:12px;color:var(--mut);margin-top:6px}
+#layList .kf input{font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--mut);background:var(--bg)}
+#layForm .row{display:flex;justify-content:flex-end}
+#layForm .row button{height:44px;padding:0 18px;border-radius:12px;background:var(--line);font-weight:600}
+#aqi{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:12px;box-shadow:0 4px 14px var(--shadow);min-height:36px;font-size:13px}
+#aqi i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px #0005;flex:none}
+#aqi small{color:var(--mut);font-size:11px}
+.rEv{background:none;border:0}
+.rEv span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0008;font-size:14px;line-height:1}
+.rEv span.closure{background:#ff2d3f;border:2px solid #fff}
+.rEv span.work{background:#ffb020;border:2px solid #fff}
+.rEv span.incident{background:#ffd60a;border:2px solid #fff;color:#000}
+.rEv span.cam{width:24px;height:24px;font-size:12px;background:#1d2b36}
+.rEv span.ev{background:#1fae5f;color:#fff;border:2px solid #fff}
+.rEv span.ev.fast{background:#0a7a3e;box-shadow:0 0 0 2px #1fae5f,0 1px 4px #0008}
+.rEv span.aq{width:30px;height:22px;border-radius:8px;font:700 12px Inter,system-ui,sans-serif;border:1.5px solid #fff}
+.pop{font:13px/1.35 Inter,system-ui,sans-serif;display:grid;gap:3px}
+.pop p{margin:2px 0}
+.pop small{color:#667}
+.pop .rd{margin-top:4px;min-height:40px}
+.pop.cam img{width:100%;border-radius:8px;min-height:120px;background:#0002}
+body[data-mode=night] .leaflet-popup-content-wrapper,body[data-mode=night] .leaflet-popup-tip{background:#14293a;color:#eef6fb}
+body[data-mode=night] .pop small{color:#9fb6c6}
 #setForm .row button{height:44px;padding:0 18px;border-radius:12px;background:var(--line);font-weight:600}
 #miniBox{margin-left:auto;width:150px;height:150px;position:relative;overflow:hidden;padding:0;border:2px solid var(--line);transition:width .2s,height .2s}
 #miniBox.big{width:min(64vw,270px);height:min(64vw,270px)}
@@ -244,6 +275,14 @@ body.drive #side #bOut{margin-bottom:0}
   </div>
 </div>
 
+<div id="layDlg" role="dialog" aria-modal="true" aria-labelledby="layTitle">
+  <div id="layForm" class="card">
+    <b id="layTitle">Map layers</b>
+    <div id="layList"></div>
+    <div class="row"><button type="button" id="layClose">Done</button></div>
+  </div>
+</div>
+
 <div id="top">
   <form id="search" class="card" autocomplete="off">
     <input id="q" type="search" placeholder="Search a place or address" enterkeyhint="search" aria-label="Search destination" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false" autocomplete="off" autocorrect="off" spellcheck="false">
@@ -254,7 +293,8 @@ body.drive #side #bOut{margin-bottom:0}
   <div id="alert" class="card" role="button" tabindex="0"></div>
   <div id="navRow">
     <div id="navL"><button id="compass" class="card" type="button" aria-label="Compass, north. Tap to switch north-up or heading-up in driver's view" title="Compass"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="var(--card)" stroke="var(--mut)" stroke-width="1.5"/><path d="M24 4v4M24 40v4M4 24h4M40 24h4" stroke="var(--mut)" stroke-width="2"/><path d="M24 9 29 24H19Z" fill="#e3222f"/><path d="M24 39 19 24h10Z" fill="#dfe6ea" stroke="#8a979f" stroke-width=".6"/><circle cx="24" cy="24" r="2.2" fill="#333"/><text x="24" y="7.6" text-anchor="middle" font-size="7" font-weight="700" fill="#fff" font-family="Inter,system-ui,sans-serif">N</text></svg></button>
-    <button id="temp" class="card" type="button" hidden aria-live="polite" title="Temperature. Tap to switch °F / °C"><span class="ti"></span><b></b><small id="tFeel"></small><small id="tIce" class="ice"></small><small id="tDest"></small></button></div>
+    <button id="temp" class="card" type="button" hidden aria-live="polite" title="Temperature. Tap to switch °F / °C"><span class="ti"></span><b></b><small id="tFeel"></small><small id="tIce" class="ice"></small><small id="tDest"></small></button>
+    <button id="aqi" class="card" type="button" hidden aria-live="polite"></button></div>
     <div id="miniBox" class="card" hidden role="button" tabindex="0" aria-label="Overview map with weather radar. Tap to enlarge"><div id="mini"></div><svg id="miniN" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#0b1d2acc" stroke="#fff" stroke-width="2"/><path d="M24 15 29 28H19Z" fill="#ff3b47"/><path d="M24 41 19 28h10Z" fill="#fff"/><text x="24" y="14" text-anchor="middle" font-size="12" font-weight="800" fill="#ff3b47" font-family="Inter,system-ui,sans-serif">N</text></svg><div id="miniCap">Radar · Now</div></div>
   </div>
   <div id="preview"><b>Preview mode.</b> This viewer blocks live maps, radar, GPS and search, so you're seeing a built-in map, <b>sample</b> radar (not real weather) and a <b>demo drive</b> from Chicago. Start typing an Illinois town or ZIP and pick a suggestion (the pin goes to the town center) or long-press the map, then tap Start demo. <button id="pvX" style="float:right;color:#ffd27a;font-weight:600;min-height:28px">Hide</button></div>
@@ -264,6 +304,7 @@ body.drive #side #bOut{margin-bottom:0}
   <button class="ib" id="bIn" aria-label="Zoom in" title="Zoom in">+</button>
   <button class="ib" id="bOut" aria-label="Zoom out" title="Zoom out">−</button>
   <button class="ib on" id="bRadar" aria-label="Toggle radar" title="Radar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18.5 5.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></button>
+  <button class="ib" id="bLayers" aria-label="Road, air quality and EV charger layers" title="Layers: road closures, air quality, EV chargers"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5z"/><path d="m2 12 10 5 10-5"/><path d="m2 16 10 5 10-5"/></svg></button>
   <button class="ib" id="bTraffic" aria-label="Toggle traffic" title="Traffic" hidden>🚦</button>
   <button class="ib" id="bLoc" aria-label="Center on my location" title="My location">➤</button>
   <button class="ib" id="bVoice" aria-label="Toggle voice guidance" title="Voice">🔈</button>
@@ -292,7 +333,7 @@ body.drive #side #bOut{margin-bottom:0}
   </div>
   <button id="rLeg" class="card" type="button" aria-expanded="false" aria-label="Radar color legend. Tap for details"></button>
   <div id="wx"></div>
-  <div id="ver">RadarNav · build 2026-12-21v</div>
+  <div id="ver">RadarNav · build 2026-12-21x</div>
 </div>
 <div id="radio" class="card" role="dialog" aria-label="Radio" hidden>
   <div id="rhead">
@@ -391,6 +432,7 @@ async function startPreview() {
   loadRadar();
   loadAlerts();
   setTimeout(tempTick, 500);
+  setTimeout(() => { roadTick(); aqiTick(true); evTick(); }, 700);
 }
 const pv = {};
 // Smooth value noise for the sample radar
@@ -882,6 +924,7 @@ $('modes').onclick = e => {
 syncModes();
 
 // ---------- Routing (OSRM) ----------
+const layHooks = []; // road/EV layers refresh when the route changes (build w)
 let dest = null, destMarker = null, routeLine = null, steps = [], stepIdx = 0, navActive = false, routeData = null;
 async function pickDest(ll, name) {
   if (me && me.distanceTo(ll) < TRAVEL[tmode].near) return toast('That’s where you already are — pick somewhere farther away');
@@ -920,6 +963,7 @@ async function getRoute() {
       $('rSub').innerHTML = (d ? `<span class="delay">+${d} min traffic</span> · ` : 'Light traffic · ') + 'to ' + esc(dest.name) + esc(rainNote());
     });
     if (!navActive) map.fitBounds(routeLine.getBounds(), { padding: [60, 60] });
+    layHooks.forEach(f => f());
     if (!getRoute.lastAlert || Date.now() - getRoute.lastAlert > 60000) { getRoute.lastAlert = Date.now(); loadAlerts(); } // check alerts along the new route
   } catch (e) { toast('Could not find a driving route'); }
 }
@@ -1009,7 +1053,7 @@ $('bGo').onclick = () => {
   if (!store.get('vehTip')) { store.set('vehTip', '1'); setTimeout(() => toast('Tip: tap your icon to change it', 4000), 1500); }
 };
 function cancelRoute() {
-  const was = navActive; endNav(); dest = null; routeData = null; setTimeout(tempTick, 0);
+  const was = navActive; endNav(); dest = null; routeData = null; setTimeout(tempTick, 0); layHooks.forEach(f => f());
   setFollow(carMode);
   toast(was ? 'Navigation cancelled' : 'Route cleared'); if (was) speak('Navigation cancelled');
   if (me) map.setView(me, Math.min(map.getZoom(), 14));
@@ -1584,6 +1628,7 @@ function renderTemp() {
   el.title = `${tHere.sample ? 'SAMPLE (preview) · ' : ''}${sky} · wind ${wind}${tDest ? ` · destination ${WMO(tDest.code)[1].toLowerCase()}` : ''} · tap for °F / °C`;
 }
 async function tempTick() {
+  aqiTick();
   if (tBusy || !me) return;
   if (map._preview) { // the viewer blocks the internet: show sample readings, clearly marked
     tHere = { t: -1.5, f: -6, code: 71, day: 1, wind: 18, sample: true }; tDest = dest ? { t: -3, f: -8, code: 73, day: 1, wind: 20 } : null;
@@ -1605,15 +1650,325 @@ async function tempTick() {
 setInterval(tempTick, 20000);
 $('temp').onclick = () => { tUnit = tUnit === 'F' ? 'C' : 'F'; store.set('tUnit', tUnit); tempTick(); renderTemp(); toast('Temperature in °' + tUnit); };
 
+// ---------- Road & safety data (build w): free public government feeds ----------
+// Road closures, construction and crashes: Illinois DOT (Getting Around Illinois) ArcGIS services, plus
+// state work-zone feeds in the USDOT WZDx format for every state whose feed a phone browser may read
+// (most other 511 feeds block browser requests, or need a key). Winter road conditions and traffic
+// cameras: Illinois DOT. Air quality: EPA AirNow monitors (hourly) with Open-Meteo as a backup.
+// EV chargers: US DOE Alternative Fuels Data Center (NLR developer API; DEMO_KEY or your own free key).
+// None of these need an account, except that a free personal NLR key lifts the charger lookup limit.
+const LAY_DEF = { road: 1, winter: 1, cams: 0, aqi: 1, ev: 0 };
+let lay = { ...LAY_DEF }; try { Object.assign(lay, JSON.parse(store.get('layers') || '{}')); } catch (e) {}
+map.createPane('info').style.zIndex = 430; // above the radar, below markers
+const infoR = L.canvas({ pane: 'info', padding: .3 });
+const IDOT = 'https://services2.arcgis.com/aIrBD8yn1TDTEXoz/ArcGIS/rest/services/';
+const IL_BOX = L.latLngBounds([36.97, -91.52], [42.51, -87.02]);
+// WZDx work-zone feeds that answer a browser (tested from GitHub Pages, Dec 2026). Others listed in the
+// USDOT registry block browser requests (CORS); those come through the relay below.
+const WZDX = [
+  ['IN', 'Indiana DOT', 'https://in.carsprogram.org/carsapi_v1/api/wzdx', [37.77, -88.10, 41.77, -84.78]],
+  ['WA', 'Washington DOT', 'https://wzdx.wsdot.wa.gov/api/v4/WorkZoneFeed', [45.54, -124.85, 49.0, -116.9]],
+  ['MS', 'Mississippi DOT', 'https://api.mdottraffic.com/prod/v3/data/wzdx', [30.1, -91.7, 35.0, -88.1]],
+  ['ND', 'North Dakota DOT', 'https://travelfiles.dot.nd.gov/geojson_nc/wzdx_geojson.json', [45.9, -104.05, 49.0, -96.55]],
+  ['MO', 'St. Charles County, MO', 'https://scc.ridsi-dash.com:5000/wzdx.geojson', [38.53, -91.0, 39.0, -90.1]],
+  ['NE', 'New England (NH, VT, ME)', 'https://api.dx.ne-compass.com/wzdx-latest/', [42.7, -73.45, 47.46, -66.9]]
+];
+// The rest come through RadarNav's own relay: a GitHub Actions job (tools/road-relay.mjs) copies every keyless feed
+// in the USDOT registry every 10 minutes to the road-data branch, which browsers may read.
+const RELAY = 'https://raw.githubusercontent.com/Deathtone214/radarnav/road-data/road/';
+const RELAY_SKIP = new Set(['indot', 'wsdot', 'fdot', 'msdot', 'nddot', 'stcharlesco_v4', 'necdot']); // read directly above (fresher)
+const ROAD_KEYED = 'California (Bay Area), Colorado, Ohio, Texas (statewide), Virginia, Pennsylvania Turnpike, Illinois Tollway, New York, North Carolina, Oregon, Wyoming, Michigan, Massachusetts';
+let relayIdx = null, relayIdxT = 0;
+async function relayFeeds(b) {
+  if (!relayIdx || Date.now() - relayIdxT > 600000) {
+    try { relayIdx = await (await fetch(RELAY + 'index.json?t=' + Math.floor(Date.now() / 300000))).json(); relayIdxT = Date.now(); }
+    catch (e) { relayIdxT = Date.now() - 480000; if (!relayIdx) return []; }
+  }
+  return relayIdx.feeds.filter(f => f.ok && f.n && f.bbox && !RELAY_SKIP.has(f.id) && hitBox(b, f.bbox));
+}
+async function loadRelay(f) {
+  const key = 'R:' + f.id, c = roadCache.get(key); if (c && Date.now() - c.t < 300000) return c;
+  const out = { t: Date.now(), ev: [], src: f.name };
+  try { const j = await (await fetch(RELAY + f.id + '.json?t=' + Math.floor(Date.now() / 300000))).json();
+    (j.ev || []).forEach((e, i) => out.ev.push({ id: f.id + i, kind: KIND[e.k] ? e.k : 'work', title: e.t, where: e.w, desc: e.d, from: e.f, to: e.u, src: f.name + ' · via RadarNav relay', g: e.g })); }
+  catch (e) { out.err = 1; out.t = Date.now() - 240000; }
+  roadCache.set(key, out); return out;
+}
+const KIND = {
+  closure: { ico: '⛔', col: '#ff2d3f', name: 'Closure' },
+  work: { ico: '🚧', col: '#ff9500', name: 'Construction' },
+  incident: { ico: '⚠', col: '#ffd60a', name: 'Incident' }
+};
+const roadCache = new Map(); // source key -> { t, ev: [...], err }
+let roadEv = [], winterFs = [], camFs = [], roadSeq = 0, roadOnRoute = null;
+const roadLG = L.layerGroup().addTo(map), winterLG = L.layerGroup().addTo(map), camLG = L.layerGroup().addTo(map), aqiLG = L.layerGroup().addTo(map), evLG = L.layerGroup().addTo(map);
+const tFmtD = t => { if (t == null || t === '') return ''; const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }); };
+const boxOf = b => [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(3)).join(',');
+const hitBox = (b, [s, w, n, e]) => b.intersects(L.latLngBounds([s, w], [n, e]));
+function agq(svc, layer, where, b, extra = '') { // ArcGIS query, GeoJSON out, simplified to the zoom
+  const off = Math.max(0.0001, 360 / 256 / Math.pow(2, Math.min(map.getZoom(), 16)) * 1.5).toFixed(5);
+  return fetch(`${IDOT}${svc}/FeatureServer/${layer}/query?where=${encodeURIComponent(where)}&geometry=${boxOf(b)}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&outSR=4326&maxAllowableOffset=${off}&geometryPrecision=5&f=geojson${/resultRecordCount/.test(extra) ? '' : '&resultRecordCount=2000'}${extra}`)
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => { if (j.error) throw new Error(j.error.message); return j.features || []; });
+}
+function evIL(svc, p, g) { // Illinois DOT records -> common road event
+  if (svc === 'clo') return { kind: 'closure', title: p.ConstructionType || 'Road closed', where: p.Location, desc: [p.SuggestionToMotorist, p.DetourRoute && 'Detour: ' + p.DetourRoute].filter(Boolean).join(' · '), from: p.StartDate, to: p.EndDate, src: 'Illinois DOT', g };
+  if (svc === 'con') return { kind: 'work', title: 'Road construction', where: p.Location, desc: p.Comments, from: p.StartDate, to: p.EndDate, src: 'Illinois DOT', g };
+  if (svc === 'inc') { const closed = p.ROAD_CLOSED === 'true', work = /CONSTRUCTION|ROAD ?WORK/i.test(p.TRAFFIC_ITEM_TYPE_DESC || '');
+    return { kind: closed ? 'closure' : work ? 'work' : 'incident', title: (closed ? 'Road closed · ' : '') + (p.LOCATION_DEFINED_ORIGIN_RDWY || p.TRAFFIC_ITEM_TYPE_DESC || 'Traffic incident'), where: p.TRAFFIC_ITEM_DESCRIPTION, desc: p.COMMENTS, from: p.START_TIME, to: p.END_TIME, src: 'Illinois traffic incidents', g }; }
+  if (svc === 'tm') return { kind: p.FullClosure === 'True' ? 'closure' : 'incident', title: p.Description || 'Incident', where: p.Location, desc: p.EmergencyVehiclePresent === 'True' ? 'Emergency vehicles on scene' : '', from: p.StartDate, to: null, src: 'Travel Midwest · ' + (p.Source || 'IDOT'), g };
+}
+async function loadIL(b) {
+  const key = 'IL:' + boxOf(b), c = roadCache.get(key); if (c && Date.now() - c.t < 180000) return c;
+  const now = 'CURRENT_TIMESTAMP', out = { t: Date.now(), ev: [], n: 0 };
+  const jobs = [['clo', 'ClosureIncidentExtents', 0, `EndDate > ${now} OR EndDate IS NULL`], ['con', 'Road_Construction_Public', 2, `EndDate > ${now} AND StartDate < ${now}`], ['inc', 'Illinois_Roadway_Incidents', 0, `END_TIME > ${now}`], ['tm', 'TravelMidwest_UnplannedEvents', 0, `Status <> 'Historic'`]];
+  const res = await Promise.allSettled(jobs.map(([k, s, l, w]) => agq(s, l, w, b).then(fs => fs.forEach(f => out.ev.push({ id: k + f.id, ...evIL(k, f.properties, f.geometry) })))));
+  out.err = res.filter(r => r.status === 'rejected').length; out.n = out.ev.length;
+  roadCache.set(key, out); return out;
+}
+async function loadWZ([st, name, url]) {
+  const c = roadCache.get(st); if (c && Date.now() - c.t < 300000) return c;
+  const out = { t: Date.now(), ev: [], src: name };
+  try {
+    const j = await (await fetch(url)).json(), now = Date.now(), soon = now + 86400000;
+    (j.features || []).forEach((f, i) => {
+      const p = f.properties || {}, cd = p.core_details || p, s = Date.parse(p.start_date), e = Date.parse(p.end_date);
+      if (!f.geometry || (e && e < now) || (s && s > soon) || p.event_status === 'completed') return;
+      const vi = String(p.vehicle_impact || ''), roads = (cd.road_names || []).join(' / ');
+      out.ev.push({ id: st + (f.id || i), kind: /all-lanes-closed/.test(vi) ? 'closure' : cd.event_type === 'incident' ? 'incident' : 'work', title: (vi === 'all-lanes-closed' ? 'Road closed' : 'Work zone') + (roads ? ' · ' + roads : ''), where: [cd.direction, vi && vi !== 'unknown' ? vi.replace(/-/g, ' ') : ''].filter(Boolean).join(' · '), desc: cd.description, from: p.start_date, to: p.end_date, src: name, g: f.geometry });
+    });
+  } catch (e) { out.err = 1; out.t = Date.now() - 240000; } // retry in about a minute
+  roadCache.set(st, out); return out;
+}
+const SAMPLE_ROAD = () => [
+  { id: 's1', kind: 'closure', title: 'SAMPLE: Ramp closed', where: 'I-90/94 (Kennedy) inbound ramp at Addison St', desc: 'Detour: use Irving Park Rd ramp', from: Date.now() - 864e5, to: Date.now() + 864e6, src: 'Sample (preview)', g: { type: 'LineString', coordinates: [[-87.7205, 41.9455], [-87.7165, 41.9465], [-87.7125, 41.9472]] } },
+  { id: 's2', kind: 'work', title: 'SAMPLE: Road construction', where: 'I-55 Stevenson, Harlem Ave to Cicero Ave', desc: 'Lane closures, expect delays', from: Date.now() - 864e6, to: Date.now() + 864e7, src: 'Sample (preview)', g: { type: 'LineString', coordinates: [[-87.8035, 41.7995], [-87.7700, 41.8030], [-87.7430, 41.8065]] } },
+  { id: 's3', kind: 'incident', title: 'SAMPLE: Crash', where: 'I-88 EB at Highland Ave', desc: 'Right lane blocked', from: Date.now() - 9e5, src: 'Sample (preview)', g: { type: 'Point', coordinates: [-88.0105, 41.8335] } },
+  { id: 's4', kind: 'work', title: 'SAMPLE: Work zone · I-80', where: 'eastbound · some lanes closed', desc: 'Bridge repair near Joliet', src: 'Sample (preview)', g: { type: 'LineString', coordinates: [[-88.13, 41.515], [-88.08, 41.512], [-88.03, 41.513]] } }
+];
+const SAMPLE_WINTER = () => [['Partly covered', [[-88.3, 41.80], [-88.15, 41.82], [-88.0, 41.83]]], ['Ice', [[-88.6, 41.53], [-88.4, 41.52], [-88.2, 41.515]]], ['Clear', [[-87.95, 41.84], [-87.75, 41.87], [-87.66, 41.875]]]]
+  .map(([c, co]) => ({ properties: { Condition: c, WrcMntSectionName: 'SAMPLE section' }, geometry: { type: 'LineString', coordinates: co } }));
+function roadBounds() { // what to load: the map view, plus the whole route when one is planned
+  let b = map.getBounds().pad(.25);
+  if (routeLine) b = b.extend(routeLine.getBounds().pad(.05));
+  return b;
+}
+async function roadTick() {
+  if (!lay.road && !lay.winter && !lay.cams) { roadEv = []; winterFs = []; camFs = []; drawRoad(); return; }
+  const seq = ++roadSeq;
+  if (map._preview) { roadEv = lay.road ? SAMPLE_ROAD() : [];
+    if (lay.road && routeData) { const c = routeData.geometry.coordinates, i = Math.floor(c.length * .4), j = Math.max(i + 2, Math.floor(c.length * .46)); // shows how a work zone on the route is announced
+      roadEv.push({ id: 's5', kind: 'work', title: 'SAMPLE: Lane closure on your route', where: 'Right lane closed', desc: 'Sample work zone placed on the demo route', src: 'Sample (preview)', g: { type: 'LineString', coordinates: c.slice(i, j + 1) } }); }
+    winterFs = lay.winter ? SAMPLE_WINTER() : []; camFs = []; drawRoad(); return; }
+  const b = roadBounds(), z = map.getZoom(), jobs = [];
+  if (lay.road && (z >= 6 || routeLine)) {
+    if (b.intersects(IL_BOX)) jobs.push(loadIL(b));
+    WZDX.filter(w => hitBox(b, w[3])).forEach(w => jobs.push(loadWZ(w)));
+    (await relayFeeds(b)).forEach(f => jobs.push(loadRelay(f)));
+    if (seq !== roadSeq) return;
+  }
+  const ilView = map.getBounds().pad(.2);
+  const wj = lay.winter && z >= 6 && ilView.intersects(IL_BOX) ? agq('IL_DOT_Winter_Road_Conditions_', 2, '1=1', ilView).catch(() => null) : null;
+  const cj = lay.cams && z >= 11 && ilView.intersects(IL_BOX) ? agq('TrafficCamerasTM_Public', 0, "TooOld = 'false'", map.getBounds().pad(.1), '&resultRecordCount=300').catch(() => null) : null;
+  const [res, wf, cf] = await Promise.all([Promise.all(jobs), wj, cj]);
+  if (seq !== roadSeq) return;
+  const seen = new Set(); roadEv = [];
+  res.forEach(r => r.ev.forEach(e => { if (!seen.has(e.id)) { seen.add(e.id); roadEv.push(e); } }));
+  roadTick.status = res; winterFs = wf || []; camFs = cf || [];
+  drawRoad();
+}
+function midOf(g) { // a point to pin a badge on
+  const c = g.type === 'Point' ? [g.coordinates] : g.type === 'LineString' || g.type === 'MultiPoint' ? g.coordinates : g.type === 'MultiLineString' ? g.coordinates.flat() : null;
+  return c && c.length ? c[Math.floor(c.length / 2)] : null;
+}
+function roadPop(e) {
+  const k = KIND[e.kind], when = [e.from && 'From ' + tFmtD(e.from), e.to && 'until ' + tFmtD(e.to)].filter(Boolean).join(' ');
+  return `<div class="pop"><b style="color:${k.col}">${k.ico} ${esc(e.title || k.name)}</b>${e.where ? `<div>${esc(e.where)}</div>` : ''}${e.desc ? `<p>${esc(e.desc)}</p>` : ''}<small>${esc(when)}${when ? ' · ' : ''}${esc(e.src)}</small></div>`;
+}
+const WCOL = c => /clear|dry|normal/i.test(c) ? '#34c759' : /wet|partly|patch|slush/i.test(c) ? '#ffd60a' : /mostly|cover|snow/i.test(c) ? '#ff9500' : /ice|impass|closed|travel not/i.test(c) ? '#ff2d3f' : '#8e8e93';
+function drawRoad() {
+  roadLG.clearLayers(); winterLG.clearLayers(); camLG.clearLayers();
+  const z = map.getZoom();
+  winterFs.forEach(f => {
+    const c = f.properties.Condition || 'Unknown', clear = WCOL(c) === '#34c759';
+    if (clear && z < 9) return; // clear roads only when zoomed in, to keep the map readable
+    L.geoJSON(f.geometry, { renderer: infoR, style: { color: WCOL(c), weight: clear ? 3 : 6, opacity: clear ? .55 : .85, dashArray: clear ? null : '1 0' } })
+      .bindPopup(`<div class="pop"><b>❄ Winter road condition: ${esc(c)}</b><div>${esc(f.properties.WrcMntSectionName || '')}</div><small>Illinois DOT · updated by road crews</small></div>`).addTo(winterLG);
+  });
+  roadEv.forEach(e => {
+    const k = KIND[e.kind];
+    const lg = e.g.type === 'MultiPoint' && e.g.coordinates.length > 1 ? { type: 'LineString', coordinates: e.g.coordinates } : e.g; // WZDx start/end points: join them
+    if (lg.type !== 'Point' && lg.type !== 'MultiPoint') L.geoJSON(lg, { renderer: infoR, style: { color: k.col, weight: e.kind === 'closure' ? 7 : 5, opacity: .9, dashArray: e.kind === 'work' ? '8 6' : null } }).bindPopup(roadPop(e)).addTo(roadLG);
+    if (e.kind === 'work' && z < (lg.type === 'Point' ? 10 : 11)) return; // work-zone badges only when zoomed in
+    if (e.kind === 'incident' && z < 9) return;
+    const m = midOf(e.g); if (!m) return;
+    L.marker([m[1], m[0]], { icon: L.divIcon({ className: 'rEv', html: `<span class="${e.kind}">${k.ico}</span>`, iconSize: [26, 26] }), title: e.title, zIndexOffset: e.kind === 'closure' ? 300 : 0 }).bindPopup(roadPop(e)).addTo(roadLG);
+  });
+  camFs.forEach(f => {
+    const p = f.properties, [lng, lat] = f.geometry.coordinates;
+    L.marker([lat, lng], { icon: L.divIcon({ className: 'rEv', html: '<span class="cam">📷</span>', iconSize: [24, 24] }), title: p.CameraLocation })
+      .bindPopup(() => `<div class="pop cam"><b>📷 ${esc(p.CameraLocation || 'Traffic camera')} ${esc(p.CameraDirection ? '(' + p.CameraDirection + ')' : '')}</b>${/^https:/.test(p.SnapShot) ? `<img src="${esc(p.SnapShot)}?t=${Date.now()}" alt="Traffic camera view" loading="lazy">` : ''}<small>${esc(p.AgeInMinutes ? p.AgeInMinutes + ' min old · ' : '')}Illinois DOT / Travel Midwest</small></div>`, { maxWidth: 300, minWidth: 240 }).addTo(camLG);
+  });
+  checkRouteRoad();
+  if ($('layDlg').classList.contains('show')) layStatus();
+}
+// Which closures and work zones touch the planned route (within about 40 m)
+function checkRouteRoad() {
+  if (!routeData || !lay.road) { roadOnRoute = null; return; }
+  const Z = 15, R = routeData.geometry.coordinates.map(([x, y]) => map.project([y, x], Z));
+  const near = (ll) => { const p = map.project(ll, Z), tol = 40 / (156543.03 * Math.cos(ll[0] * Math.PI / 180) / Math.pow(2, Z));
+    for (let i = 1; i < R.length; i++) { const a = R[i - 1], b = R[i]; if (p.x < Math.min(a.x, b.x) - tol || p.x > Math.max(a.x, b.x) + tol || p.y < Math.min(a.y, b.y) - tol || p.y > Math.max(a.y, b.y) + tol) continue; if (L.LineUtil.pointToSegmentDistance(p, a, b) <= tol) return true; } return false; };
+  const hits = roadEv.filter(e => { const c = e.g.type === 'Point' ? [e.g.coordinates] : (e.g.type === 'MultiLineString' ? e.g.coordinates.flat() : e.g.coordinates); if (!c) return false; const st = Math.max(1, Math.floor(c.length / 12)); return c.filter((_, i) => i % st === 0).some(([x, y]) => near([y, x])); });
+  const n = k => hits.filter(e => e.kind === k).length, txt = [n('closure') && `⛔ ${n('closure')} closure${n('closure') > 1 ? 's' : ''}`, n('work') && `🚧 ${n('work')} work zone${n('work') > 1 ? 's' : ''}`, n('incident') && `🚨 ${n('incident')} incident${n('incident') > 1 ? 's' : ''}`].filter(Boolean).join(', ');
+  const was = roadOnRoute; roadOnRoute = txt ? txt + ' on your route' : '';
+  const sub = $('rSub'); if ($('route').classList.contains('show')) { sub.querySelector('.roadNote')?.remove(); if (roadOnRoute) sub.insertAdjacentHTML('beforeend', `<span class="roadNote delay"> · ${esc(roadOnRoute)}</span>`); }
+  if (roadOnRoute && roadOnRoute !== was) { toast(roadOnRoute, 4500); if (voice && n('closure')) speak(`Heads up. ${n('closure')} road closure${n('closure') > 1 ? 's' : ''} on your route.`); }
+}
+
+// ---------- Air quality (EPA AirNow monitors, hourly; Open-Meteo model as backup) ----------
+const AIRNOW = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/ArcGIS/rest/services/Air_Now_Monitor_Data_Public/FeatureServer/0/query';
+const AQI = a => a <= 50 ? ['Good', '#00e400', '#06300a'] : a <= 100 ? ['Moderate', '#ffff00', '#3a3500'] : a <= 150 ? ['Unhealthy for sensitive groups', '#ff7e00', '#fff'] : a <= 200 ? ['Unhealthy', '#ff0000', '#fff'] : a <= 300 ? ['Very unhealthy', '#8f3f97', '#fff'] : ['Hazardous', '#7e0023', '#fff'];
+let aqHere = null, aqAt = null, aqT = 0, aqLatest = 0, aqLatestT = 0, aqWarned = 0, aqFs = [];
+async function aqLatestTime() {
+  if (Date.now() - aqLatestT < 900000 && aqLatest) return aqLatest;
+  const st = encodeURIComponent(JSON.stringify([{ statisticType: 'max', onStatisticField: 'ValidTime', outStatisticFieldName: 'mx' }]));
+  const j = await (await fetch(`${AIRNOW}?where=1%3D1&outStatistics=${st}&f=json`)).json();
+  aqLatest = j.features[0].attributes.mx; aqLatestT = Date.now(); return aqLatest;
+}
+const aqWhere = t => encodeURIComponent(`ValidTime >= timestamp '${new Date(t - 3600000).toISOString().slice(0, 19).replace('T', ' ')}' AND OZONEPM_AQI IS NOT NULL`); // last two hourly reports
+async function aqiTick(force) {
+  if (!lay.aqi || !me) { renderAqi(); return; }
+  if (map._preview) { aqHere = { aqi: 57, site: 'Sample monitor', src: 'Sample (preview)', par: 'PM2.5' }; aqFs = [[41.97, -87.79, 57], [41.81, -88.07, 48], [41.75, -87.71, 61], [42.05, -87.68, 44]]; renderAqi(); drawAqi(); return; }
+  if (!force && aqHere && Date.now() - aqT < 900000 && aqAt && me.distanceTo(aqAt) < 15000) return;
+  aqAt = me; aqT = Date.now();
+  try {
+    if (!inUS(me.lat, me.lng)) throw 0;
+    const t = await aqLatestTime();
+    const j = await (await fetch(`${AIRNOW}?where=${aqWhere(t)}&geometry=${me.lng.toFixed(3)},${me.lat.toFixed(3)}&geometryType=esriGeometryPoint&inSR=4326&distance=50&units=esriSRUnit_Kilometer&outFields=SiteName,OZONEPM_AQI,PM25_AQI,OZONE_AQI,ValidTime,Latitude,Longitude&orderByFields=ValidTime%20DESC&returnGeometry=false&f=json`)).json();
+    const fs = (j.features || []).map(f => f.attributes).filter(a => a.ValidTime === Math.max(...j.features.map(f => f.attributes.ValidTime)));
+    if (!fs.length) throw 0;
+    fs.sort((a, b) => me.distanceTo([a.Latitude, a.Longitude]) - me.distanceTo([b.Latitude, b.Longitude]));
+    const a = fs[0];
+    aqHere = { aqi: a.OZONEPM_AQI, site: a.SiteName, km: me.distanceTo([a.Latitude, a.Longitude]) / 1000, t: a.ValidTime, par: a.PM25_AQI === a.OZONEPM_AQI ? 'PM2.5' : 'Ozone', src: 'EPA AirNow' };
+  } catch (e) {
+    try { const c = (await (await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${me.lat.toFixed(3)}&longitude=${me.lng.toFixed(3)}&current=us_aqi`)).json()).current; aqHere = { aqi: c.us_aqi, src: 'Open-Meteo forecast model' }; }
+    catch (e2) { aqHere = null; aqT = Date.now() - 780000; }
+  }
+  renderAqi();
+}
+function renderAqi() {
+  const el = $('aqi'); if (!lay.aqi || !aqHere || aqHere.aqi == null) { el.hidden = true; return; }
+  const [cat, col] = AQI(aqHere.aqi); el.hidden = false;
+  el.innerHTML = `<i style="background:${col}"></i><b>AQI ${Math.round(aqHere.aqi)}</b><small>${esc(cat)}${aqHere.src.startsWith('Sample') ? ' · Sample' : ''}</small>`;
+  el.title = `${aqHere.src}${aqHere.site ? ' · ' + aqHere.site + (aqHere.km != null ? ` (${aqHere.km.toFixed(0)} km away)` : '') : ''}${aqHere.par ? ' · ' + aqHere.par : ''}${aqHere.t ? ' · ' + new Date(aqHere.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}. Tap for monitors on the map`;
+  el.setAttribute('aria-label', `Air quality index ${Math.round(aqHere.aqi)}, ${cat}. ${el.title}`);
+  if (aqHere.aqi > 100 && Date.now() - aqWarned > 3600000) { aqWarned = Date.now(); toast(`Air quality: ${cat}. Consider setting your car's air to recirculate.`, 5000); if (voice) speak(`Air quality alert. ${cat}.`); }
+}
+async function aqiMapTick() { // AirNow monitors in view, as colored AQI badges
+  if (!lay.aqi || map._preview) { drawAqi(); return; }
+  if (map.getZoom() < 7) { aqFs = []; drawAqi(); return; }
+  try {
+    const t = await aqLatestTime(), b = map.getBounds().pad(.1);
+    const j = await (await fetch(`${AIRNOW}?where=${aqWhere(t)}&geometry=${boxOf(b)}&geometryType=esriGeometryEnvelope&inSR=4326&outFields=SiteName,OZONEPM_AQI,ValidTime,Latitude,Longitude,AQSID&orderByFields=ValidTime%20DESC&returnGeometry=false&resultRecordCount=600&f=json`)).json();
+    const seen = new Set(); aqFs = [];
+    (j.features || []).forEach(({ attributes: a }) => { if (seen.has(a.AQSID)) return; seen.add(a.AQSID); aqFs.push([a.Latitude, a.Longitude, a.OZONEPM_AQI, a.SiteName, a.ValidTime]); });
+  } catch (e) {}
+  drawAqi();
+}
+function drawAqi() {
+  aqiLG.clearLayers(); if (!lay.aqi) return;
+  aqFs.forEach(([la, lo, v, site, t]) => { const [cat, bg, fg] = AQI(v);
+    L.marker([la, lo], { icon: L.divIcon({ className: 'rEv', html: `<span class="aq" style="background:${bg};color:${fg}">${Math.round(v)}</span>`, iconSize: [30, 22] }), title: 'AQI ' + v })
+      .bindPopup(`<div class="pop"><b>Air quality ${Math.round(v)} · ${esc(cat)}</b><div>${esc(site || 'Sample monitor')}</div><small>${t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · ' : ''}${site ? 'EPA AirNow' : 'Sample (preview)'}</small></div>`).addTo(aqiLG); });
+}
+$('aqi').onclick = () => { if (!aqHere) return; map.setZoom(Math.min(map.getZoom(), 10)); aqiMapTick(); toast(`${aqHere.src}${aqHere.site ? ' · ' + aqHere.site : ''}`, 3500); };
+setInterval(() => aqiTick(), 120000);
+
+// ---------- EV charging stations (US DOE AFDC via the NLR developer API) ----------
+const NLR = 'https://developer.nlr.gov/api/alt-fuel-stations/v1/';
+const evKey = () => store.get('nrelKey') || 'DEMO_KEY';
+let evSt = new Map(), evKeyLast = '', evRouteKey = '', evBusy = false, evLimitT = 0;
+const SAMPLE_EV = () => [[41.9470, -87.7540, 'SAMPLE: Six Corners garage', 4, 0, 'ChargePoint'], [41.9540, -87.8080, 'SAMPLE: Harwood Heights plaza', 0, 2, 'Electrify America'], [41.9205, -87.7860, 'SAMPLE: Grand Ave lot', 2, 0, 'Non-networked'], [41.8380, -88.0040, 'SAMPLE: I-88 Tesla Supercharger', 0, 12, 'Tesla']]
+  .map(([lat, lng, n, l2, dc, net], i) => ({ id: 'sev' + i, latitude: lat, longitude: lng, station_name: n, ev_level2_evse_num: l2, ev_dc_fast_num: dc, ev_network: net, street_address: 'Sample address', city: 'Chicago', state: 'IL', access_days_time: '24 hours daily', ev_connector_types: dc ? ['J1772COMBO', 'NACS'] : ['J1772'], _route: 1 }));
+async function evFetch(url, opt) {
+  const r = await fetch(url, opt);
+  if (r.status === 429 || r.status === 403) { if (Date.now() - evLimitT > 600000) { evLimitT = Date.now(); toast(evKey() === 'DEMO_KEY' ? 'EV charger lookups hit the free demo limit. Add your own free key in Layers.' : 'EV charger key refused or over its limit', 6000); } throw new Error('limit'); }
+  if (!r.ok) throw new Error(r.status); return (await r.json()).fuel_stations || [];
+}
+async function evTick() {
+  if (!lay.ev) { evLG.clearLayers(); return; }
+  if (map._preview) { evSt = new Map(SAMPLE_EV().map(s => [s.id, s])); drawEv(); return; }
+  if (evBusy) return; evBusy = true;
+  try {
+    const c = map.getCenter(), z = map.getZoom();
+    if (z >= 10) { // stations around the map center
+      const rad = Math.min(25, Math.max(2, map.getBounds().getNorthEast().distanceTo(c) / 1609)), k = c.lat.toFixed(2) + ',' + c.lng.toFixed(2) + ',' + Math.round(rad);
+      if (k !== evKeyLast) { evKeyLast = k; (await evFetch(`${NLR}nearest.json?api_key=${evKey()}&latitude=${c.lat.toFixed(4)}&longitude=${c.lng.toFixed(4)}&radius=${rad.toFixed(1)}&fuel_type=ELEC&status=E&access=public&limit=200`)).forEach(s => evSt.set(s.id, s)); }
+    }
+    if (routeData) { // and along the planned route (within 1 mile)
+      const co = routeData.geometry.coordinates, st = Math.max(1, Math.floor(co.length / 120)), pts = co.filter((_, i) => i % st === 0 || i === co.length - 1);
+      const rk = pts[0] + '|' + pts[pts.length - 1];
+      if (rk !== evRouteKey) { evRouteKey = rk;
+        (await evFetch(`${NLR}nearby-route.json?api_key=${evKey()}&fuel_type=ELEC&status=E&access=public&distance=1&limit=200`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'route=' + encodeURIComponent('LINESTRING(' + pts.map(([x, y]) => x.toFixed(5) + ' ' + y.toFixed(5)).join(', ') + ')') })).forEach(s => { s._route = 1; evSt.set(s.id, s); }); }
+    }
+    if (evSt.size > 1500) evSt = new Map([...evSt].slice(-1000));
+  } catch (e) { if (e.message !== 'limit') { evKeyLast = ''; evRouteKey = ''; } }
+  evBusy = false; drawEv();
+}
+const CONN = { J1772: 'J1772 (Level 2)', J1772COMBO: 'CCS', CHADEMO: 'CHAdeMO', TESLA: 'Tesla', NACS: 'NACS (Tesla)', NEMA515: 'NEMA 5-15', NEMA520: 'NEMA 5-20', NEMA1450: 'NEMA 14-50' };
+function drawEv() {
+  evLG.clearLayers(); if (!lay.ev) return;
+  const z = map.getZoom(), b = map.getBounds().pad(.2);
+  [...evSt.values()].forEach(s => {
+    if (z < 10 && !s._route) return; if (!b.contains([s.latitude, s.longitude])) return;
+    const fast = s.ev_dc_fast_num > 0;
+    L.marker([s.latitude, s.longitude], { icon: L.divIcon({ className: 'rEv', html: `<span class="ev${fast ? ' fast' : ''}">⚡</span>`, iconSize: [26, 26] }), title: s.station_name })
+      .bindPopup(() => { const el = document.createElement('div'); el.className = 'pop';
+        el.innerHTML = `<b>⚡ ${esc(s.station_name)}</b><div>${esc([s.street_address, s.city, s.state].filter(Boolean).join(', '))}</div><p>${fast ? `<b>${s.ev_dc_fast_num} DC fast</b> · ` : ''}${s.ev_level2_evse_num ? s.ev_level2_evse_num + ' Level 2 · ' : ''}${esc(s.ev_network || '')}<br>${esc((s.ev_connector_types || []).map(c => CONN[c] || c).join(', '))}${s.access_days_time ? '<br>' + esc(s.access_days_time) : ''}${s.ev_pricing ? '<br>' + esc(s.ev_pricing) : ''}</p><button type="button" class="rd">Route here</button><small>${String(s.id).startsWith('sev') ? 'Sample (preview)' : 'US DOE Alternative Fuels Data Center'}</small>`;
+        el.querySelector('button').onclick = () => { map.closePopup(); pickDest(L.latLng(s.latitude, s.longitude), s.station_name); }; return el; }).addTo(evLG);
+  });
+}
+
+// ---------- Layers panel ----------
+const LAY_ITEMS = [['road', '⛔🚧 Road closures, construction and crashes'], ['winter', '❄ Winter road conditions (Illinois)'], ['cams', '📷 Traffic cameras (Illinois, zoom in close)'], ['aqi', '🌫 Air quality (EPA AirNow)'], ['ev', '⚡ EV charging stations (US DOE)']];
+function layStatus() {
+  const s = $('layStat'); if (!s) return;
+  if (map._preview) { s.innerHTML = '<b>Preview:</b> showing <b>sample</b> closures, road conditions, air quality and chargers. The live app loads the real data.'; return; }
+  const parts = (roadTick.status || []).map(r => `${esc(r.src || 'Illinois DOT')}: ${r.err && !r.ev.length ? 'not reachable' : r.ev.length}`);
+  s.innerHTML = (lay.road ? (parts.length ? 'In view: ' + parts.join(' · ') : 'No covered state in view.') : '') + (roadOnRoute ? `<br><b>${esc(roadOnRoute)}</b>` : '');
+}
+function openLayers() {
+  $('layList').innerHTML = LAY_ITEMS.map(([k, n]) => `<label class="tg"><input type="checkbox" data-k="${k}"${lay[k] ? ' checked' : ''}> ${n}</label>`).join('')
+    + `<p class="hint" id="layStat"></p>`
+    + `<details><summary>Which states are covered?</summary><p class="hint"><b>Closures and construction:</b> Illinois in the most detail (IDOT closures, construction, crashes, Travel Midwest). State work zones for Arizona (Maricopa Co.), Florida, Georgia, Idaho, Indiana, Iowa, Kansas, Kentucky, Louisiana, Maryland, Minnesota, Mississippi, Missouri, Nebraska (Omaha), New Hampshire, Vermont, Maine, North Dakota, Oklahoma, South Dakota, Texas (Austin), Washington and Wisconsin. Delaware and New Jersey publish feeds that are empty right now.<br><b>Need a free key first:</b> ${ROAD_KEYED}. Hawaii's feed is down.<br><b>Winter conditions and cameras:</b> Illinois.<br><b>Air quality and EV chargers:</b> all US states.</p></details>`
+    + `<label class="kf">Free EV charger key (optional, from developer.nlr.gov/signup)<input id="nrelKey" type="text" autocomplete="off" spellcheck="false" placeholder="Using DEMO_KEY (about 30 lookups an hour)" value="${esc(store.get('nrelKey'))}"></label>`;
+  $('layDlg').classList.add('show'); $('layClose').focus(); layStatus();
+  $('nrelKey').onchange = e => { store.set('nrelKey', e.target.value.trim()); evKeyLast = evRouteKey = ''; evTick(); toast(e.target.value.trim() ? 'EV charger key saved on this phone' : 'Using the demo key'); };
+}
+$('layList').onchange = e => {
+  const k = e.target.dataset.k; if (!k) return; lay[k] = e.target.checked ? 1 : 0; store.set('layers', JSON.stringify(lay));
+  $('bLayers').classList.toggle('on', Object.values(lay).some(Boolean));
+  if (k === 'aqi') { aqiTick(true); aqiMapTick(); } else if (k === 'ev') evTick(); else roadTick();
+};
+$('bLayers').onclick = openLayers;
+$('layClose').onclick = () => $('layDlg').classList.remove('show');
+$('layDlg').onclick = e => { if (e.target.id === 'layDlg') $('layDlg').classList.remove('show'); };
+$('bLayers').classList.toggle('on', Object.values(lay).some(Boolean));
+let layTimer = null;
+map.on('moveend', () => { clearTimeout(layTimer); layTimer = setTimeout(() => { roadTick(); evTick(); aqiMapTick(); }, 900); });
+map.on('zoomend', () => { drawRoad(); drawEv(); });
+setInterval(roadTick, 300000);
+setTimeout(() => { roadTick(); aqiTick(); aqiMapTick(); evTick(); }, 1500);
+layHooks.push(() => { roadTick(); evRouteKey = ''; evTick(); }); // a new route was planned or cleared
+
 // ---------- Settings (build q): choose which buttons, tabs and compasses show ----------
-const UI_DEF = { zoom: 1, radar: 1, loc: 1, voice: 1, radio: 1, theme: 1, drivebtn: 1, slider: 1, wx: 1, temp: 1, compass: 1, mini: 1, miniCompass: 1, tStations: 1, tAlerts: 1, tZello: 1 };
+const UI_DEF = { layers: 1, zoom: 1, radar: 1, loc: 1, voice: 1, radio: 1, theme: 1, drivebtn: 1, slider: 1, wx: 1, temp: 1, compass: 1, mini: 1, miniCompass: 1, tStations: 1, tAlerts: 1, tZello: 1 };
 let ui = { ...UI_DEF }; try { Object.assign(ui, JSON.parse(store.get('ui') || '{}')); } catch (e) {}
-const UI_EL = { zoom: ['bIn', 'bOut'], radar: ['bRadar'], loc: ['bLoc'], voice: ['bVoice'], radio: ['bRadio'], theme: ['bTheme'], drivebtn: ['bDrive'], slider: ['radarBar', 'rLeg'], wx: ['wx'], temp: ['temp'], compass: ['compass'], miniCompass: ['miniN'] };
+const UI_EL = { zoom: ['bIn', 'bOut'], radar: ['bRadar'], layers: ['bLayers'], loc: ['bLoc'], voice: ['bVoice'], radio: ['bRadio'], theme: ['bTheme'], drivebtn: ['bDrive'], slider: ['radarBar', 'rLeg'], wx: ['wx'], temp: ['temp'], compass: ['compass'], miniCompass: ['miniN'] };
 const UI_TAB = { tStations: 'stations', tAlerts: 'alerts', tZello: 'cb' };
 const SETTINGS = [
   ['Driving', [['_carMode', 'Follow my car: map moves with me and shows my vehicle'], ['_drivePref', 'Driver’s view (tilted, heading up) when driving or navigating'], ['_northUp', 'North up in driver’s view']]],
   ['Navigation', [['compass', 'Compass on the map'], ['mini', 'Overview map with radar (driver’s view)'], ['miniCompass', 'Compass on the overview map']]],
-  ['Map buttons', [['zoom', 'Zoom + and −'], ['radar', 'Radar on/off'], ['loc', 'My location'], ['voice', 'Voice guidance'], ['radio', 'Radio'], ['theme', 'Day / night'], ['drivebtn', 'Driver’s view']]],
+  ['Map buttons', [['zoom', 'Zoom + and −'], ['radar', 'Radar on/off'], ['layers', 'Layers (road closures, air quality, EV chargers)'], ['loc', 'My location'], ['voice', 'Voice guidance'], ['radio', 'Radio'], ['theme', 'Day / night'], ['drivebtn', 'Driver’s view']]],
   ['Weather', [['slider', 'Radar time slider and color legend'], ['wx', 'Radar source line'], ['temp', 'Temperature (here and at your destination)']]],
   ['Radio tabs', [['tStations', 'Stations'], ['tAlerts', 'Alerts'], ['tZello', 'Zello']]]
 ];
