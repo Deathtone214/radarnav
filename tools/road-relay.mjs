@@ -54,8 +54,9 @@ await Promise.all(reg.filter(r => r.active !== false && r.url?.url).map(async r 
   let url = r.url.url;
   const id = slug(r.feedname || r.issuingorganization), secret = process.env['WZDX_KEY_' + id.toUpperCase()];
   const entry = { id, state: r.state, name: r.issuingorganization || r.feedname, ok: false, n: 0 };
-  if (KEY_HOLE.test(url) || r.needapikey === true || r.needapikey === 'true') {
-    if (!secret) { entry.note = 'needs key'; index.feeds.push(entry); return; }
+  const hole = KEY_HOLE.test(url), flagged = r.needapikey === true || r.needapikey === 'true';
+  if (hole && !secret) { entry.note = 'needs key'; index.feeds.push(entry); return; }
+  if (hole || (flagged && secret)) {
     url = KEY_HOLE.test(url) ? url.replace(KEY_HOLE, (m, k) => `${k}=${encodeURIComponent(secret)}`) : url + (url.includes('?') ? '&' : '?') + 'api_key=' + encodeURIComponent(secret);
   }
   try {
@@ -64,7 +65,7 @@ await Promise.all(reg.filter(r => r.active !== false && r.url?.url).map(async r 
     entry.ok = true; entry.n = ev.length;
     if (pts.length) entry.bbox = [Math.min(...pts.map(p => p[1])), Math.min(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0]))].map(r5);
     await writeFile(`${OUT}/road/${id}.json`, JSON.stringify({ id, name: entry.name, updated: index.updated, ev }));
-  } catch (e) { entry.note = cut(e.message || String(e), 80); }
+  } catch (e) { entry.note = flagged && !secret ? 'needs key (' + cut(e.message || String(e), 40) + ')' : cut(e.message || String(e), 80); }
   index.feeds.push(entry);
 }));
 index.feeds.sort((a, b) => String(a.state).localeCompare(String(b.state)));
