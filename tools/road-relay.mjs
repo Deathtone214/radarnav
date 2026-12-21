@@ -30,6 +30,7 @@ function convert(feed, j) { // WZDx v3/v4 and CWZ -> compact events the app draw
   for (const f of j.features || []) {
     const p = f.properties || {}, cd = p.core_details || p, g = f.geometry;
     if (!g || !g.coordinates) continue;
+    if (!flat(g).every(([x, y]) => y > 17 && y < 72 && x > -170 && x < -50)) continue; // bad or non-North-American coordinates
     const s = Date.parse(p.start_date || p.start_date_time), e = Date.parse(p.end_date || p.end_date_time);
     if ((e && e < now) || (s && s > soon) || p.event_status === 'completed') continue;
     const vi = String(p.vehicle_impact || ''), roads = (cd.road_names || (cd.road_name ? [cd.road_name] : [])).join(' / ');
