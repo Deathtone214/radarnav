@@ -8,6 +8,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const OUT = process.argv[2] || 'out';
+const PREV = 'https://raw.githubusercontent.com/Deathtone214/radarnav/road-data/road/'; // last published copy
 const REGISTRY = 'https://data.transportation.gov/resource/69qe-yiui.json?$limit=500';
 const KEY_HOLE = /(api_?key|apiKey|key|token|app_key)=(\[[^\]]*\]|<[^>]*>|%3c[^&]*%3e|INSERT[^&]*|YOUR[^&]*|)(?=&|$)/i;
 const r5 = n => Math.round(n * 1e5) / 1e5;
@@ -16,7 +17,7 @@ const flat = g => g.type === 'Point' ? [g.coordinates] : g.type === 'LineString'
 const cut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
-async function get(url) {
+async function get1(url) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
   try {
     const r = await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': 'RadarNav-road-relay (GitHub Actions)', Accept: 'application/json, application/geo+json' } });
@@ -24,6 +25,13 @@ async function get(url) {
     return await r.json();
   } finally { clearTimeout(t); }
 }
+async function get(url, tries = 3) { // retry brief outages (503s, timeouts) with a growing pause
+  for (let i = 1; ; i++) {
+    try { return await get1(url); }
+    catch (e) { if (i >= tries || /HTTP 4\d\d/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 5000 * i)); }
+  }
+}
+const prev = async name => { try { return await get1(PREV + name + '?t=' + Date.now()); } catch (e) { return null; } };
 
 function convert(feed, j) { // WZDx v3/v4 and CWZ -> compact events the app draws
   const now = Date.now(), soon = now + 864e5, out = [];
@@ -48,8 +56,13 @@ function convert(feed, j) { // WZDx v3/v4 and CWZ -> compact events the app draw
   return out;
 }
 
-const reg = await get(REGISTRY);
+// The registry (data.transportation.gov) sometimes answers 503 for a while: fall back to the copy saved last run.
+let reg;
+try { reg = await get(REGISTRY, 4); }
+catch (e) { reg = await prev('registry.json'); if (!reg) throw new Error('Registry unavailable (' + e.message + ') and no saved copy'); console.log('Registry unavailable (' + e.message + '): using the saved copy'); }
 await mkdir(OUT + '/road', { recursive: true });
+await writeFile(OUT + '/road/registry.json', JSON.stringify(reg));
+const lastIdx = await prev('index.json');
 const index = { updated: new Date().toISOString(), source: 'USDOT WZDx Feed Registry (data.transportation.gov 69qe-yiui)', feeds: [] };
 await Promise.all(reg.filter(r => r.active !== false && r.url?.url).map(async r => {
   let url = r.url.url;
@@ -66,9 +79,16 @@ await Promise.all(reg.filter(r => r.active !== false && r.url?.url).map(async r 
     entry.ok = true; entry.n = ev.length;
     if (pts.length) entry.bbox = [Math.min(...pts.map(p => p[1])), Math.min(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0]))].map(r5);
     await writeFile(`${OUT}/road/${id}.json`, JSON.stringify({ id, name: entry.name, updated: index.updated, ev }));
-  } catch (e) { entry.note = flagged && !secret ? 'needs key (' + cut(e.message || String(e), 40) + ')' : cut(e.message || String(e), 80); }
+  } catch (e) {
+    entry.note = flagged && !secret ? 'needs key (' + cut(e.message || String(e), 40) + ')' : cut(e.message || String(e), 80);
+    const was = lastIdx?.feeds?.find(f => f.id === id && f.ok), old = was && await prev(id + '.json');
+    if (old && Date.now() - Date.parse(old.updated) < 864e5) { // keep the last good copy for up to a day
+      Object.assign(entry, { ok: true, n: old.ev.length, bbox: was.bbox, stale: old.stale || old.updated });
+      await writeFile(`${OUT}/road/${id}.json`, JSON.stringify({ ...old, stale: old.stale || old.updated }));
+    }
+  }
   index.feeds.push(entry);
 }));
 index.feeds.sort((a, b) => String(a.state).localeCompare(String(b.state)));
 await writeFile(OUT + '/road/index.json', JSON.stringify(index, null, 1));
-console.log(index.feeds.map(f => `${f.ok ? 'OK ' : '-- '} ${f.state} / ${f.id}: ${f.ok ? f.n + ' events' : f.note}`).join('\n'));
+console.log(index.feeds.map(f => `${f.ok ? 'OK ' : '-- '} ${f.state} / ${f.id}: ${f.ok ? f.n + ' events' + (f.stale ? ' (kept from ' + f.stale + ': ' + f.note + ')' : '') : f.note}`).join('\n'));
