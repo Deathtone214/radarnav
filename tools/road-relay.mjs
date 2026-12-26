@@ -5,7 +5,7 @@
 // and writes small per-feed JSON files plus an index. The workflow publishes them on the "road-data"
 // branch, which the app reads from raw.githubusercontent.com (that host allows browsers).
 // Feeds that need a key are fetched only if a repository secret named WZDX_KEY_<FEEDNAME> exists.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const OUT = process.argv[2] || 'out';
 const PREV = 'https://raw.githubusercontent.com/Deathtone214/radarnav/road-data/road/'; // last published copy
@@ -59,7 +59,11 @@ function convert(feed, j) { // WZDx v3/v4 and CWZ -> compact events the app draw
 // The registry (data.transportation.gov) sometimes answers 503 for a while: fall back to the copy saved last run.
 let reg;
 try { reg = await get(REGISTRY, 4); }
-catch (e) { reg = await prev('registry.json'); if (!reg) throw new Error('Registry unavailable (' + e.message + ') and no saved copy'); console.log('Registry unavailable (' + e.message + '): using the saved copy'); }
+catch (e) {
+  reg = await prev('registry.json');
+  if (!reg) reg = JSON.parse(await readFile(new URL('./wzdx-registry-fallback.json', import.meta.url), 'utf8')); // snapshot from Dec 2026
+  console.log('Registry unavailable (' + e.message + '): using a saved copy');
+}
 await mkdir(OUT + '/road', { recursive: true });
 await writeFile(OUT + '/road/registry.json', JSON.stringify(reg));
 const lastIdx = await prev('index.json');
