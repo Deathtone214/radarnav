@@ -1,0 +1,482 @@
+{
+ "updated": "2027-01-02T16:20:01.233Z",
+ "source": "USDOT WZDx Feed Registry (data.transportation.gov 69qe-yiui)",
+ "feeds": [
+  {
+   "id": "mcdot",
+   "state": "arizona",
+   "name": "Maricopa County DOT",
+   "ok": true,
+   "n": 830,
+   "bbox": [
+    31.35332,
+    -114.51469,
+    35.20968,
+    -109.04892
+   ]
+  },
+  {
+   "id": "mtc",
+   "state": "california",
+   "name": "Metropolitan Transportation Commission San Francisco",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "cdot",
+   "state": "colorado",
+   "name": "Colorado DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "cdot_cwz",
+   "state": "colorado",
+   "name": "Colorado DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "dedot",
+   "state": "delaware",
+   "name": "Delaware DOT",
+   "ok": true,
+   "n": 4,
+   "bbox": [
+    39.26629,
+    -75.59606,
+    39.76814,
+    -75.55659
+   ]
+  },
+  {
+   "id": "fldot",
+   "state": "florida",
+   "name": "Florida DOT",
+   "ok": true,
+   "n": 2187,
+   "bbox": [
+    24.57452,
+    -87.49214,
+    30.99672,
+    -80.03503
+   ]
+  },
+  {
+   "id": "fdot",
+   "state": "florida",
+   "name": "Florida DOT",
+   "ok": true,
+   "n": 26,
+   "bbox": [
+    26.67956,
+    -87.33753,
+    30.76238,
+    -80.14623
+   ]
+  },
+  {
+   "id": "gdot",
+   "state": "Georgia",
+   "name": "Georgia DOT",
+   "ok": true,
+   "n": 767,
+   "bbox": [
+    30.74433,
+    -85.5537,
+    34.96778,
+    -81.10282
+   ]
+  },
+  {
+   "id": "hidot",
+   "state": "hawaii",
+   "name": "Hawaii DOT",
+   "ok": true,
+   "n": 102,
+   "bbox": [
+    19.21302,
+    -159.66843,
+    22.07261,
+    -154.94109
+   ]
+  },
+  {
+   "id": "iddot",
+   "state": "idaho",
+   "name": "Idaho DOT",
+   "ok": true,
+   "n": 68,
+   "bbox": [
+    42.50288,
+    -116.76285,
+    47.90414,
+    -111.71576
+   ]
+  },
+  {
+   "id": "iltollway",
+   "state": "illinois",
+   "name": "Illinois Tollway",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "idot_cwz",
+   "state": "Illinois",
+   "name": "IDOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "indot",
+   "state": "indiana",
+   "name": "Indiana DOT",
+   "ok": true,
+   "n": 378,
+   "bbox": [
+    37.90553,
+    -88.02153,
+    41.70272,
+    -84.85467
+   ]
+  },
+  {
+   "id": "idot",
+   "state": "iowa",
+   "name": "Iowa DOT",
+   "ok": true,
+   "n": 82,
+   "bbox": [
+    40.80091,
+    -96.39633,
+    43.06648,
+    -90.44605
+   ]
+  },
+  {
+   "id": "kansas",
+   "state": "kansas",
+   "name": "Kansas DOT",
+   "ok": true,
+   "n": 186,
+   "bbox": [
+    37.01329,
+    -101.56955,
+    39.868,
+    -94.6456
+   ]
+  },
+  {
+   "id": "kytc",
+   "state": "kentucky",
+   "name": "Kentucky Transportation Cabinet",
+   "ok": true,
+   "n": 41,
+   "bbox": [
+    36.54849,
+    -89.19447,
+    39.08804,
+    -82.59383
+   ]
+  },
+  {
+   "id": "ladotd",
+   "state": "louisiana",
+   "name": "Louisiana DOTD",
+   "ok": true,
+   "n": 0
+  },
+  {
+   "id": "mdot",
+   "state": "maryland",
+   "name": "Maryland DOT",
+   "ok": true,
+   "n": 21,
+   "bbox": [
+    38.6083,
+    -78.43725,
+    39.7083,
+    -75.82087
+   ]
+  },
+  {
+   "id": "massdot_cwz",
+   "state": "massachusetts",
+   "name": "Massachusetts DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key (HTTP 401)"
+  },
+  {
+   "id": "mdot_4",
+   "state": "michigan",
+   "name": "Michigan DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key (HTTP 526)"
+  },
+  {
+   "id": "mndot",
+   "state": "minnesota",
+   "name": "Minnesota DOT",
+   "ok": true,
+   "n": 30,
+   "bbox": [
+    43.78041,
+    -96.88923,
+    47.68837,
+    -91.82392
+   ]
+  },
+  {
+   "id": "msdot",
+   "state": "mississippi",
+   "name": "Mississippi DOT",
+   "ok": true,
+   "n": 92,
+   "bbox": [
+    30.23908,
+    -91.08198,
+    34.94352,
+    -88.31832
+   ]
+  },
+  {
+   "id": "stcharlesco_v4",
+   "state": "missouri",
+   "name": "St. Charles County",
+   "ok": true,
+   "n": 53,
+   "bbox": [
+    38.45312,
+    -91.017,
+    38.87139,
+    -90.18624
+   ]
+  },
+  {
+   "id": "modot",
+   "state": "missouri",
+   "name": "Missouri DOT",
+   "ok": true,
+   "n": 339,
+   "bbox": [
+    35.99968,
+    -94.87871,
+    40.23795,
+    -89.58262
+   ]
+  },
+  {
+   "id": "civiclink_crewcast",
+   "state": "n/a",
+   "name": "CivicLink",
+   "ok": true,
+   "n": 0
+  },
+  {
+   "id": "pbs",
+   "state": "n/a",
+   "name": "PurposeBuilt Systems, LLC",
+   "ok": true,
+   "n": 0
+  },
+  {
+   "id": "quebec",
+   "state": "n/a",
+   "name": "Quebec City",
+   "ok": false,
+   "n": 0,
+   "note": "This operation was aborted"
+  },
+  {
+   "id": "omaha",
+   "state": "nebraska",
+   "name": "City of Omaha",
+   "ok": true,
+   "n": 2233,
+   "bbox": [
+    40.7117,
+    -97.36802,
+    42.56177,
+    -95.90649
+   ]
+  },
+  {
+   "id": "necdot",
+   "state": "New Hampshire, Vermont, Maine",
+   "name": "NHDOT/VTAOT/MEDOT",
+   "ok": true,
+   "n": 106,
+   "bbox": [
+    42.72415,
+    -73.23345,
+    46.70039,
+    -66.99339
+   ]
+  },
+  {
+   "id": "njdot",
+   "state": "new jersey",
+   "name": "New Jersey Institute of Technology",
+   "ok": true,
+   "n": 0
+  },
+  {
+   "id": "nysdot",
+   "state": "New York",
+   "name": "New York State DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key (HTTP 401)"
+  },
+  {
+   "id": "ncdot",
+   "state": "north carolina",
+   "name": "North Carolina DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key (HTTP 400)"
+  },
+  {
+   "id": "nddot",
+   "state": "North Dakota",
+   "name": "North Dakota DOT",
+   "ok": true,
+   "n": 3,
+   "bbox": [
+    47.34699,
+    -103.24922,
+    48.06363,
+    -100.9288
+   ]
+  },
+  {
+   "id": "nps",
+   "state": "nps",
+   "name": "National Park Service",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "ohio",
+   "state": "ohio",
+   "name": "Ohio DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "odot",
+   "state": "oklahoma",
+   "name": "Oklahoma DOT",
+   "ok": true,
+   "n": 76,
+   "bbox": [
+    33.77322,
+    -100.8315,
+    36.91736,
+    -94.4954
+   ]
+  },
+  {
+   "id": "ordot",
+   "state": "oregon",
+   "name": "Oregon DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key (HTTP 401)"
+  },
+  {
+   "id": "ptc",
+   "state": "pennsylvania",
+   "name": "Pennsylvania Turnpike Commission",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "sddot",
+   "state": "south dakota",
+   "name": "South Dakota DOT",
+   "ok": true,
+   "n": 58,
+   "bbox": [
+    43.00977,
+    -103.86607,
+    45.85315,
+    -96.48977
+   ]
+  },
+  {
+   "id": "txdot_v4_2",
+   "state": "texas",
+   "name": "Texas DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "austin",
+   "state": "texas",
+   "name": "City of Austin",
+   "ok": true,
+   "n": 2435,
+   "bbox": [
+    30.14752,
+    -97.90384,
+    30.4748,
+    -97.60849
+   ]
+  },
+  {
+   "id": "vdot",
+   "state": "virginia",
+   "name": "Virginia DOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key"
+  },
+  {
+   "id": "wsdot",
+   "state": "washington",
+   "name": "Washington State DOT",
+   "ok": true,
+   "n": 220,
+   "bbox": [
+    46.27327,
+    -124.414,
+    49.00191,
+    -117.05796
+   ]
+  },
+  {
+   "id": "wisdot",
+   "state": "wisconsin",
+   "name": "Wisconsin DOT",
+   "ok": true,
+   "n": 154,
+   "bbox": [
+    42.52327,
+    -92.73133,
+    46.74945,
+    -87.8863
+   ]
+  },
+  {
+   "id": "wydot",
+   "state": "Wyoming",
+   "name": "WYDOT",
+   "ok": false,
+   "n": 0,
+   "note": "needs key (HTTP 401)"
+  }
+ ]
+}
